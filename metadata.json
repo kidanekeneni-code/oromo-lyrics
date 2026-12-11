@@ -1,0 +1,6 @@
+{
+  "name": "OromoLyrics 2.0",
+  "description": "Modern, attractive, and reliable Afaan Oromoo music player with synchronized lyrics, local playback, catalog discovery, and personal playlists.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

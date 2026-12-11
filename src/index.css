@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --color-slate-blue: #2D4354;
+    --color-muted-sage: #73766A;
+    --color-soft-peach: #FED7A5;
+    --color-terracotta: #9E6752;
+    --color-plum-brown: #534145;
+    --color-deep-charcoal: #20212B;
+
+    /* Light mode values */
+    --bg-primary: #F8F4EC;
+    --bg-secondary: #EFE7DA;
+    --bg-card: #FFFFFF;
+    --text-primary: #20212B;
+    --text-muted: #534145;
+    --text-accent: #9E6752;
+    --border-color: #DDD4C5;
+    --active-item: #FED7A5;
+
+    /* Safe Area insets */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+
+    /* Dedicated status bar clearance: at least 24px on mobile or safe-area */
+    --status-bar-height: max(env(safe-area-inset-top, 0px), 12px);
+  }
+
+  .dark {
+    /* Dark mode values (default) */
+    --bg-primary: #20212B;
+    --bg-secondary: #2D4354;
+    --bg-card: #272C39;
+    --text-primary: #FED7A5;
+    --text-muted: #B3ADA3;
+    --text-accent: #FED7A5;
+    --border-color: #384252;
+    --active-item: #9E6752;
+  }
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+/* Custom smooth scrollbar */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-muted-sage);
+  border-radius: 9999px;
+  opacity: 0.4;
+}
+
+/* Lyrics text sizing classes */
+.lyrics-text-sm {
+  font-size: 1.05rem;
+  line-height: 1.65;
+}
+.lyrics-text-md {
+  font-size: 1.25rem;
+  line-height: 1.75;
+}
+.lyrics-text-lg {
+  font-size: 1.55rem;
+  line-height: 1.85;
+}

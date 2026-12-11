@@ -1,0 +1,958 @@
+# OromoLyrics 2.0 — Complete App Development Master Prompt
+
+## 1. Project Overview
+
+Build **OromoLyrics 2.0**, a modern, simple, attractive, and reliable music player designed especially for Afaan Oromoo songs and lyrics.
+
+The main purpose of this app is to help people easily find Afaan Oromoo song lyrics, play music stored on their phones, follow synchronized lyrics while listening, and access a catalog of songs and lyrics in one place.
+
+Many people struggle to find lyrics for Afaan Oromoo songs. OromoLyrics should make discovering, reading, synchronizing, and managing those lyrics much easier.
+
+The app must work as a complete music player, not merely as a website that displays lyrics. It must play local music, support an authorized online song catalog where available, and provide external song links when audio cannot be played inside the app.
+
+This is version 2.0. Prioritize usability, reliability, performance, accessibility, and a clean interface over unnecessary features.
+
+### Main goals
+
+- Play music stored on the user's Android phone.
+- Provide an organized catalog of Afaan Oromoo songs and lyrics.
+- Display synchronized lyrics while music plays.
+- Allow users to add, import, edit, and synchronize their own lyrics.
+- Support favorites and personal playlists.
+- Continue playing music when the screen is locked or another app is open.
+- Work offline for locally available music and saved personal data.
+- Support Afaan Oromoo and English.
+- Keep the app simple, with a small number of visible controls.
+- Avoid accounts, unnecessary setup, intrusive pop-ups, and complicated menus.
+
+## 2. Important Development Instructions
+
+Before implementing anything:
+
+1. Inspect the existing project files and understand the current architecture.
+2. Reuse existing working functionality when appropriate, but do not preserve bugs merely because they already exist.
+3. Check the Android integration, music playback implementation, navigation, data storage, permissions, and existing lyrics synchronization.
+4. Plan the changes before modifying files.
+5. Implement the complete application, not just a visual prototype or static interface.
+6. Do not replace functional features with mock data, decorative buttons, or unfinished placeholders.
+7. Every visible button, menu, tab, and setting must perform its intended action.
+8. Preserve all requirements in this specification. Do not silently remove features or make major design decisions that contradict it.
+9. If a third-party service, catalog source, or credential is required, explain the dependency and provide a safe setup process. Never invent API keys or pretend an unavailable service works.
+10. After implementation, build the application, run available tests, resolve errors, and provide clear instructions for installing and testing the Android app.
+
+Prefer free tools and services where practical. Do not introduce paid services as mandatory dependencies without explaining why.
+
+If the existing project is the current React/Vite application packaged for Android, inspect and reuse that architecture where appropriate. Use reliable native Android integration for functionality that requires Android capabilities, including background playback, media notifications, audio access, and system-bar handling.
+
+## 3. Design System and Colors
+
+Use the following six colors as the original OromoLyrics identity. Preserve these exact hexadecimal values.
+
+| Color | Hex code |
+|---|---|
+| Dark Slate Blue | `#2D4354` |
+| Muted Sage / Olive Gray | `#73766A` |
+| Soft Peach / Warm Beige | `#FED7A5` |
+| Terracotta | `#9E6752` |
+| Muted Plum-Brown | `#534145` |
+| Deep Charcoal | `#20212B` |
+
+Create both light and dark themes using this palette.
+
+**Dark mode must be the default theme.** Users can switch themes in Settings, and their preference must persist after restarting the app.
+
+The visual style should include:
+
+- A modern music-player interface.
+- Clean layouts and consistent spacing.
+- Rounded song cards and controls.
+- Compact album artwork in song lists.
+- A clear visual hierarchy.
+- Smooth, subtle animations.
+- Readable typography.
+- Lyrics as the main visual focus during playback.
+- Appropriate contrast in both themes.
+- Consistent artwork placeholders when album artwork is unavailable.
+
+Do not overload the interface with gradients, animations, buttons, or decorative elements. The application should feel polished without becoming distracting.
+
+## 4. Main Navigation
+
+Use a fixed bottom navigation bar containing exactly four main destinations:
+
+1. **Home**
+2. **Library**
+3. **Favorites**
+4. **Settings**
+
+Do not add Playlists as a fifth main navigation destination. Playlists belong inside Library.
+
+The mini-player should appear above the bottom navigation bar whenever a song is loaded.
+
+Ensure the bottom navigation, mini-player, and screen content never overlap one another or the Android system navigation area.
+
+### Navigation behavior
+
+- Opening a song from a list should open the full player.
+- Pressing the play icon on a song row should start playback immediately without requiring another tap.
+- Returning from the full player must restore the previous screen and its state.
+- Preserve the previous list's scroll position, search query, and sorting selection.
+- Do not reset or reload the list unnecessarily when the user returns from the player.
+- Back navigation should behave predictably throughout the application.
+
+## 5. First Launch and Welcome Experience
+
+When the app is opened for the first time:
+
+1. Display the OromoLyrics logo.
+2. Show one short, friendly welcome message in Afaan Oromoo.
+3. Request only the Android permissions necessary to access local music.
+4. Scan accessible local music files.
+5. Display scanning progress while the initial scan runs.
+6. Open Home when the process finishes.
+
+Do not force the user through a long tutorial or account-registration process.
+
+If the user denies permission or scanning fails:
+
+- Continue to Home.
+- Explain the problem in simple language when appropriate.
+- Allow the user to grant access later.
+- Allow manual selection and import of supported audio files.
+- Never trap the user in the welcome or permission screen.
+
+Ask for permission only when necessary. If access is denied, explain why it is needed and let the user continue using available features.
+
+When new music is detected later, update the library quietly when safe. Do not interrupt playback or repeatedly display pop-ups.
+
+## 6. Home Screen
+
+Home must contain **Recently Played only**.
+
+Do not add recommendation sections, trending songs, categories, promotional banners, or additional content sections.
+
+### Recently Played list
+
+Each song row should display:
+
+- Small cover artwork or a consistent placeholder.
+- Song title.
+- Artist name.
+- A play button.
+
+Tapping a song row opens the full player. Tapping its play button starts playback immediately.
+
+Recently Played must update automatically when the user plays songs.
+
+Sort the list with the most recently played songs first.
+
+Do not add manual history-management controls to Home.
+
+### Empty state
+
+When the user has not played any songs, show a friendly message explaining that recently played songs will appear here.
+
+Provide one shortcut to Library.
+
+Do not fill the empty screen with unrelated buttons or recommendations.
+
+## 7. Library
+
+Library must contain three sections or tabs at the top:
+
+1. **On device**
+2. **Catalog**
+3. **Playlists**
+
+Keep the design compact and consistent.
+
+### 7.1 On device
+
+Display music available on the user's phone.
+
+Support both:
+
+- Automatic scanning of accessible local music.
+- Manual selection of individual audio files or folders through Android's supported file-selection mechanisms.
+
+Provide a way to rescan the music library.
+
+Support manual rescan from both Library and Settings.
+
+Avoid repeated full scans when a smaller check is sufficient. Detect relevant changes intelligently where possible.
+
+Display a simple song list with:
+
+- Cover artwork or placeholder.
+- Song title.
+- Artist.
+- Play button.
+- A three-dot contextual menu.
+
+Allow alphabetical sorting by song title or artist.
+
+If metadata is missing, use labels such as "Unknown artist" or "Unknown album". Missing metadata must never prevent playback.
+
+If a file has been moved or deleted, mark the song as unavailable and provide a **Locate file** action. Preserve the song's personal lyrics, playlist entries, and relevant history. When the user locates the file again, reconnect it without losing its existing data or playlist position.
+
+### 7.2 Catalog
+
+Provide an organized catalog of Afaan Oromoo songs, lyrics, and relevant song information.
+
+The catalog may contain songs whose audio is streamable in the app, songs whose audio is unavailable, and songs with external links.
+
+Catalog audio must only come from authorized sources. Do not assume that every recording, lyric, or cover image can legally be hosted or distributed.
+
+The catalog should support:
+
+- Searching by song title, artist, and lyric text.
+- Browsing songs by artist.
+- Alphabetical sorting by song title or artist.
+- Compact song rows with artwork, title, artist, source label, and a play button when playback is available.
+
+Do not add unnecessary categories, advanced filters, or complicated discovery features.
+
+Show useful source labels, such as:
+
+- "On device"
+- "Catalog"
+- "External link"
+
+Keep these labels small and unobtrusive.
+
+### Catalog song details
+
+Show available information only:
+
+- Song title.
+- Artist.
+- Album, when known.
+- Cover artwork, when available.
+- Lyrics, when available.
+- External song link, when available.
+
+Hide unknown or unavailable metadata instead of displaying empty fields.
+
+A catalog entry can still be useful even when its audio cannot be played within OromoLyrics.
+
+If audio is unavailable, display:
+
+**"Audio unavailable in the app."**
+
+If an external song link exists, provide a clear action to open it.
+
+If no playback source is available, explain that no audio source is currently available. Keep the lyrics and other available details accessible.
+
+When a catalog song is playable, make it possible to play it directly from the catalog.
+
+If streaming fails, display a useful error message, provide a Retry action, and offer an external link if available.
+
+Do not promise streaming or downloads that the selected catalog provider does not support.
+
+### 7.3 Playlists
+
+Personal playlists must be accessible through the Playlists tab inside Library.
+
+Allow users to:
+
+- Create playlists.
+- Name and rename playlists.
+- Add songs.
+- Remove songs from a playlist.
+- Reorder songs manually.
+- Open and play a playlist.
+- Sort playlist songs alphabetically by default.
+- Change their order manually.
+
+Playlist order and contents must persist between app sessions.
+
+Playlists may contain both local songs and catalog entries, including catalog songs whose audio is unavailable.
+
+Clearly mark unavailable entries without deleting them.
+
+Prevent duplicate entries within a playlist. If the user tries to add a duplicate, show a short message explaining that the song is already in that playlist.
+
+Removing a song from a playlist must affect only that playlist. It must not delete the original audio file, remove the song from Favorites, remove it from other playlists, or delete its lyrics.
+
+If a local audio file becomes unavailable, preserve the playlist entry and provide a Locate file action. Reconnecting the file must restore playback without losing the song's playlist position or personal lyrics.
+
+### Adding songs to playlists
+
+Support both workflows:
+
+**From a playlist:** Create a playlist, name it, and add songs.
+
+**From a song's contextual menu:** Select "Add to playlist", choose an existing playlist or create a new one, and add the selected song immediately.
+
+Do not require an unnecessary confirmation after the user has already selected the destination.
+
+## 8. Unified Search
+
+Provide one unified search system for the app.
+
+Search must support:
+
+- Song titles.
+- Artist names.
+- Lyrics.
+
+Search across accessible local songs, catalog songs, artists, and lyric text.
+
+Results should clearly indicate their source when necessary.
+
+Tapping a result opens its full player or song details, depending on whether the selected entry has playable audio.
+
+The search experience must also work offline for:
+
+- Local music.
+- Personal lyrics.
+- Previously saved catalog information and lyrics.
+
+Catalog searches requiring fresh online results need internet access.
+
+Preserve search queries when navigating from a list into the player and back.
+
+## 9. Full Music Player
+
+The full player is one of the most important screens.
+
+Its primary purpose is to let users listen to music and read lyrics simultaneously.
+
+### Layout
+
+- Lyrics must occupy most of the available screen.
+- Album artwork should be visible but not dominate the interface.
+- Playback controls should be easy to reach.
+- Song title and artist should remain identifiable.
+- Essential actions should be accessible without overcrowding the screen.
+
+Use portrait orientation as the primary layout while adapting to available screen sizes.
+
+### Playback controls
+
+Provide:
+
+- Play/pause.
+- Previous song.
+- Next song.
+- Seek bar and playback progress.
+- Song duration and current playback time.
+- Shuffle.
+- Repeat controls.
+- A heart button for Favorites.
+- Access to the song's three-dot menu.
+- A small "Sync lyrics" button when lyrics are available.
+
+Do not add playback-speed controls, a sleep timer, or swipe-to-change-song gestures in version 2.0.
+
+All playback actions must work, not merely look clickable.
+
+### Lyrics unavailable
+
+When no lyrics are available, display:
+
+**"Lyrics unavailable"**
+
+Provide an **"Add lyrics"** action.
+
+### Artwork
+
+Show available artwork. When it is unavailable, use the consistent OromoLyrics placeholder design.
+
+Artwork may be larger in the full player than in lists, but lyrics must remain the primary focus.
+
+Do not require users to upload cover images.
+
+## 10. Lyrics Display and Synchronization
+
+Lyrics synchronization is a core feature, not an optional decoration.
+
+Support both synchronized and unsynchronized lyrics.
+
+### 10.1 Synchronized lyrics
+
+When valid timestamps exist:
+
+- Display many lyric lines at once.
+- Highlight the current line.
+- Automatically scroll to follow the current line during playback.
+- Keep scrolling smooth and readable.
+- Keep the current line visually distinct from surrounding lines.
+- Avoid sudden jumps that make lyrics difficult to follow.
+
+When the user manually scrolls to another part of the lyrics, temporarily pause automatic following so the user can read other lines. Resume automatic following appropriately when the user returns to the current line or when the manual-scroll pause ends.
+
+Do not make every line a separate full-screen item. The user should be able to see the current line and surrounding lyrics.
+
+### 10.2 Unsynchronized lyrics
+
+Display unsynchronized lyrics using the same general lyrics layout.
+
+Do not animate a current-line highlight or automatically scroll as though valid timestamps exist.
+
+### 10.3 Lyrics text size
+
+Provide an easy way to adjust lyrics text size from small to large.
+
+Keep the text readable and ensure the chosen size does not break the layout.
+
+### 10.4 Sync lyrics action
+
+When lyrics exist, display a small **"Sync lyrics"** button.
+
+This opens the manual synchronization and correction interface.
+
+Keep the main player uncluttered. Synchronization controls should appear only when the user needs them.
+
+## 11. Adding, Importing, Editing, and Synchronizing Personal Lyrics
+
+Users must be able to manage personal lyrics without creating an account.
+
+Support two ways to add lyrics:
+
+1. Type lyrics manually.
+2. Import a supported lyrics file, including `.lrc`.
+
+### Manual lyrics workflow
+
+Allow the user to select a song and enter its lyrics.
+
+The editor should contain these fields on the same screen:
+
+- Song title.
+- Artist.
+- Lyric text.
+- Individual lyric-line timestamps when applicable.
+
+Users can edit and delete their personal lyrics later.
+
+### LRC import workflow
+
+Allow the user to select an `.lrc` file.
+
+Preserve valid timestamps and lyric text during import.
+
+The app may attempt to match the imported file to a song using its filename and available metadata.
+
+If matching fails, ask the user to select the correct song.
+
+Do not silently attach lyrics to the wrong song.
+
+### Synchronization editor
+
+Allow users to synchronize or correct lyrics manually.
+
+Provide:
+
+- Live playback preview.
+- A way to adjust timing forward or backward.
+- A **"Timestamp next line"** button for recording the timestamp of the next lyric line while the song plays.
+- A way to select an individual lyric line and correct its timestamp.
+- A way to save the changes.
+
+Preserve existing valid timestamps. Users should be able to correct only the lines that need fixing rather than redoing the entire song.
+
+Changes should be previewable before saving.
+
+### Protect published catalog lyrics
+
+Catalog lyrics must remain protected.
+
+Personal lyric edits and personal timing corrections must never overwrite or modify published catalog lyrics for other users.
+
+Store user-created lyrics and personal corrections locally.
+
+Do not implement public lyric-submission forms, community correction workflows, or account-based contributions in version 2.0.
+
+## 12. Mini-Player
+
+Whenever a song is loaded, display a compact mini-player above the bottom navigation bar.
+
+It should contain:
+
+- Small artwork or placeholder.
+- Song title.
+- Artist, where space permits.
+- Play/pause control.
+- Playback progress.
+
+Tapping the main mini-player area opens the full player.
+
+Keep the mini-player compact so it does not unnecessarily cover the content beneath it.
+
+It must respect Android system insets and the bottom navigation layout.
+
+When no song is loaded, do not display an empty mini-player.
+
+## 13. Playback Queue and Song Transitions
+
+When a user starts a song from a list, continue playing through the songs in the current active context.
+
+Examples of the active context include:
+
+- The current Library section.
+- An artist's songs.
+- A playlist.
+- The current song list from which playback started.
+
+Play the selected song first, then continue through that list in order.
+
+When a song ends, automatically play the next song, respecting shuffle and repeat settings.
+
+Provide three repeat modes:
+
+1. Repeat off.
+2. Repeat one song.
+3. Repeat the current list.
+
+Include shuffle on/off.
+
+When shuffle is disabled, play songs in their normal list order. When enabled, use a shuffled order while respecting the active playback context.
+
+Use normal song transitions without crossfade.
+
+If an audio file cannot be played, stop playback and explain the problem. Wait for the user to choose another song. Do not silently skip to another track.
+
+Do not build a complicated full queue editor in version 2.0.
+
+## 14. Background Playback and Android Integration
+
+Music must continue playing when:
+
+- The user locks the phone.
+- The app moves to the background.
+- The user opens another application.
+
+Implement reliable Android background playback using the appropriate native media playback architecture, foreground-service requirements, and media session integration.
+
+Do not rely on keeping the screen open or leaving a WebView active.
+
+Provide Android media notification controls containing:
+
+- Song title and relevant song information.
+- Play/pause.
+- Previous.
+- Next.
+- Playback progress and information updates where supported.
+- Stop.
+
+Keep notification state synchronized with actual playback state.
+
+Playback should continue until the user pauses or stops it, or Android or another legitimate system event interrupts it.
+
+Handle audio focus, interruptions, service lifecycle, and resource cleanup correctly.
+
+Do not add floating lyrics windows or lock-screen lyrics as special features in version 2.0. Normal supported Android media controls are required.
+
+## 15. Supported Audio Formats
+
+Support common audio formats:
+
+- MP3.
+- AAC/M4A.
+- WAV.
+- OGG.
+- FLAC when supported by the Android device and playback implementation.
+
+Use reliable playback handling and provide a clear message when a particular file cannot be played.
+
+Do not claim that every device supports every format equally.
+
+## 16. Favorites
+
+Provide a Favorites screen accessible from the bottom navigation bar.
+
+Users can add or remove songs using a small heart icon in song lists and the full player.
+
+Favorites may contain both local and catalog entries.
+
+Sort Favorites with the most recently favorited songs first.
+
+Each row should display:
+
+- Small cover artwork or placeholder.
+- Song title.
+- Artist.
+- Heart button to remove the song from Favorites.
+
+Tapping a row opens the full player. Tapping its play button starts playback immediately.
+
+Removing a song from Favorites must not delete its audio file, lyrics, playlist entries, or catalog entry.
+
+Favorites must persist between app sessions.
+
+## 17. Three-Dot Contextual Menus
+
+Use a small three-dot menu for song-specific actions instead of placing too many buttons on every song row.
+
+Provide relevant actions such as:
+
+- Add to playlist.
+- Edit personal lyrics, where applicable.
+- Locate missing file, when the local file is unavailable.
+
+Only show actions that make sense for the selected item.
+
+For example, do not offer Locate missing file for a playable catalog stream. Do not allow users to edit published catalog lyrics as though they owned them.
+
+Keep contextual menus short, clear, and consistent throughout the app.
+
+## 18. Settings
+
+Keep all settings in one Settings screen, organized into three groups.
+
+### 18.1 Appearance
+
+Provide:
+
+- Language selection: Afaan Oromoo or English.
+- Theme selection: light or dark.
+
+Afaan Oromoo is the default language on first launch.
+
+Dark mode is the default theme.
+
+Save both preferences so they remain selected after restarting the app.
+
+Changing the app language must not automatically change the language of the lyrics or songs being displayed.
+
+Translate all app interface elements, including buttons, menus, controls, error messages, empty states, and settings.
+
+### 18.2 Music
+
+Provide:
+
+- Rescan local music.
+- Manage music access.
+
+Allow the user to review or change music permissions using the appropriate Android settings flow.
+
+If access is unavailable, explain how to restore it and keep manual file import available.
+
+### 18.3 Data & Backup
+
+Provide separate actions for clearing:
+
+- Recently Played history.
+- Favorites.
+- Playlists.
+- Personal lyrics.
+
+Require confirmation before each destructive action.
+
+Before confirming, explain what will be removed and what will remain.
+
+Clearing Recently Played must not delete songs, Favorites, playlists, or lyrics.
+
+Clearing Favorites must not delete songs or lyrics.
+
+Clearing playlists must not delete original audio files, Favorites, or personal lyrics.
+
+Clearing personal lyrics must not delete original audio files, Favorites, or playlists.
+
+Never delete music files from the user's phone as part of clearing OromoLyrics data.
+
+Also provide separate export and import options for personal lyrics and playlists, plus a complete backup option.
+
+## 19. Backup and Restore
+
+Users should be able to back up their personal data and restore it later or move it to another phone.
+
+Support:
+
+1. Exporting personal lyrics separately.
+2. Exporting playlists separately.
+3. Creating a complete backup containing personal lyrics, playlists, and Favorites.
+4. Importing supported backups.
+
+Backups must preserve:
+
+- Lyric text.
+- Valid lyric timestamps.
+- Song metadata and matching information.
+- Playlist names.
+- Playlist order.
+- Playlist membership.
+- Favorites.
+
+Do not include the actual music files in backups.
+
+Preserve references to local songs and allow users to locate missing files on the new device.
+
+### Safe import behavior
+
+Import must merge safely with existing data.
+
+- Avoid duplicate songs and duplicate playlist entries.
+- Preserve existing user data.
+- Do not silently overwrite unrelated data.
+- Do not delete existing data during import.
+- Preserve playlist order and lyric timestamps.
+- Explain when some imported songs cannot be matched to local audio files.
+
+Use a reliable, documented backup format. Validate imported files before applying their contents.
+
+Never trust arbitrary imported data without validation.
+
+## 20. Offline Functionality and Internet Use
+
+The app must remain useful without an internet connection.
+
+### Features that should work offline
+
+- Playing available local music.
+- Reading personal lyrics.
+- Editing personal lyrics.
+- Reading previously saved catalog lyrics and details.
+- Browsing Favorites.
+- Browsing personal playlists.
+- Managing locally available song information.
+- Searching local music and personal lyrics.
+- Viewing locally saved playback history.
+- Importing and exporting supported personal data where the device's file system permits it.
+
+Catalog streaming and external links require internet access.
+
+Previously saved catalog lyrics and metadata may remain viewable locally. Do not promise that every catalog entry will be available offline.
+
+Do not implement catalog audio downloads for offline playback in version 2.0.
+
+Clearly distinguish locally available audio from online catalog content.
+
+## 21. Privacy and Data Storage
+
+Version 2.0 must not require accounts.
+
+Users must be able to browse, listen, read lyrics, create playlists, and manage Favorites without registering or signing in.
+
+Personal app data should be stored locally on the device, including:
+
+- Personal lyrics.
+- Personal synchronization corrections.
+- Favorites.
+- Playlists.
+- Recently Played history.
+- User preferences.
+
+Do not add analytics or tracking.
+
+Do not introduce unnecessary data collection.
+
+Clearly distinguish personal data from published catalog information and remote catalog services.
+
+When opening an external song link, clearly indicate that the user is leaving OromoLyrics and opening the link in the Android browser or another chosen application.
+
+Respect Android permissions and use the appropriate modern APIs for audio access and file selection.
+
+## 22. Error Handling and Helpful Messages
+
+Use simple messages that explain what happened and what the user can do next.
+
+Examples include:
+
+- "You're offline. You can still play music stored on your phone."
+- "This song is unavailable. Locate the file to play it again."
+- "Lyrics unavailable. Add lyrics to this song."
+- "Audio unavailable in the app."
+- "Music access is off. Allow access in Settings or import music manually."
+- "Couldn't import this file. Check that the file is supported and try again."
+
+When an operation fails, do not leave the interface frozen or silently pretend it succeeded.
+
+Provide a reasonable next action when one exists, such as Retry, Locate file, Allow access, or Import lyrics.
+
+Show concise success messages when useful, such as when lyrics are saved or a song is added to a playlist.
+
+Use confirmation dialogs for destructive actions. Do not repeatedly interrupt ordinary listening and navigation with unnecessary dialogs.
+
+## 23. Critical Android System-Bar and Screen Layout Requirements
+
+The previous application had a serious layout issue: Android status-bar icons, including Wi-Fi, battery, and network indicators, overlapped the search bar and its clickable area.
+
+**This bug must be explicitly prevented and verified in OromoLyrics 2.0.**
+
+Do not assume that a previous fix solved the problem merely because the Android project compiled successfully.
+
+Implement proper Android window-inset and system-bar handling.
+
+Requirements:
+
+- Account for the status bar at the top of the screen.
+- Account for the navigation bar at the bottom.
+- Support phones with display cutouts and different screen sizes.
+- Prevent the search bar, toolbar, lyrics, buttons, and other content from drawing underneath system UI.
+- Ensure all interactive controls remain fully visible and clickable.
+- Prevent the mini-player and bottom navigation from overlapping each other or the system navigation bar.
+- Avoid applying duplicate top or bottom padding in both native Android code and React/CSS.
+- Establish one consistent approach for handling system insets across the Android wrapper and web interface.
+- Ensure the layout remains correct after orientation changes or window resizing where supported.
+- Ensure the keyboard does not obscure search input fields, lyric editors, or important controls.
+- Test light and dark themes with system bars.
+- Verify the actual rendered layout, not just the build output.
+
+If using Android WebView, verify the interaction between native window insets, WebView sizing, CSS safe-area handling, and edge-to-edge settings. Choose the appropriate configuration for the Android versions being supported.
+
+Test on a real Android device whenever possible.
+
+A successful build does not mean the layout is correct. The status-bar overlap bug must be considered unresolved until the search bar and all other content are visibly clear of system UI and the controls work correctly.
+
+## 24. Accessibility, Responsiveness, and Performance
+
+The app must adapt to different Android screen sizes.
+
+Requirements:
+
+- Use a portrait-first responsive design.
+- Keep touch targets comfortable to tap.
+- Maintain readable text in both themes.
+- Support adjustable lyrics text size.
+- Avoid unnecessary animations and expensive rendering.
+- Keep scrolling smooth during playback and lyrics synchronization.
+- Avoid reloading entire lists unnecessarily.
+- Avoid losing screen state when navigating.
+- Handle empty data, large libraries, unavailable songs, and failed imports safely.
+- Ensure the interface remains usable on devices with limited resources.
+
+Lyrics updates should follow playback time efficiently without causing unnecessary full-screen rerenders or repeated scrolling jumps.
+
+## 25. Recommended Application Architecture
+
+Use a maintainable separation between the interface, application logic, local data, catalog integration, and native Android functionality.
+
+The implementation should separate responsibilities such as:
+
+- User interface and navigation.
+- Audio playback and playback state.
+- Android background playback and media notifications.
+- Local music discovery and file references.
+- Catalog data and authorized audio sources.
+- Lyrics storage and synchronization.
+- Favorites and playlists.
+- Search.
+- Settings and localization.
+- Import, export, and backup.
+- Android permissions and system-inset handling.
+
+Use persistent local storage appropriate to the selected architecture. Do not store important user data only in temporary component state.
+
+Keep the architecture simple enough for a small application while avoiding one enormous component that handles every feature.
+
+If a backend or online catalog provider is needed, keep it separate from personal local data. Never embed private service credentials in client-side code.
+
+Do not introduce accounts, cloud synchronization, public lyric contributions, or a mandatory paid backend.
+
+## 26. Acceptance Tests
+
+Before declaring OromoLyrics 2.0 complete, verify the following.
+
+### First launch
+
+- The welcome screen appears in Afaan Oromoo.
+- Necessary music access is requested.
+- Accessible local music is scanned.
+- Scanning progress is visible.
+- Home opens even if permission is denied or scanning fails.
+- Manual import remains available.
+
+### Navigation
+
+- All four bottom navigation destinations work.
+- Library contains On device, Catalog, and Playlists.
+- The mini-player appears above the navigation bar when appropriate.
+- Returning from the full player preserves the previous list position, search, and sorting.
+
+### Local music
+
+- Supported local audio files can be discovered and played.
+- Users can manually select audio files.
+- Missing metadata does not prevent playback.
+- Missing files are marked unavailable.
+- Users can locate missing files again without losing personal lyrics or playlist positions.
+
+### Catalog
+
+- Songs and available lyrics can be browsed.
+- Search and alphabetical sorting work.
+- Songs without playable audio still show available lyrics and details.
+- External links work when provided.
+- Unavailable audio is clearly identified.
+- Streaming errors provide Retry and relevant alternatives.
+
+### Lyrics
+
+- Personal lyrics can be typed and saved.
+- Valid `.lrc` files can be imported.
+- Matching failures allow manual song selection.
+- Valid timestamps are preserved.
+- Synchronized lyrics highlight the correct line and scroll smoothly.
+- Manual scrolling temporarily pauses automatic following.
+- Unsynchronized lyrics do not show false synchronization.
+- Timing corrections can be previewed and saved.
+- Published catalog lyrics are never overwritten by personal edits.
+
+### Playback
+
+- Play, pause, previous, next, and seeking work.
+- Playback continues through the active list.
+- Shuffle and all three repeat modes work correctly.
+- Unplayable audio stops playback and explains the problem without silently skipping.
+- Background playback works when the screen is locked or another app is opened.
+- Android media notification controls remain synchronized with actual playback.
+
+### Favorites and playlists
+
+- Favorites persist after restarting the app.
+- Favorites sort by most recently favorited.
+- Playlists can be created, renamed, and reordered.
+- Songs can be added and removed correctly.
+- Duplicate playlist entries are prevented.
+- Removing a song from a playlist does not delete the original audio or affect Favorites and other playlists.
+- Unavailable catalog and local entries remain identifiable.
+
+### Settings and backups
+
+- Afaan Oromoo and English switching works throughout the interface.
+- Dark and light themes work and persist.
+- Music rescan and access management work.
+- Each data-clearing action removes only the selected data.
+- Deletion requires confirmation.
+- Personal lyrics and playlists can be exported separately.
+- Complete backups include personal lyrics, playlists, and Favorites.
+- Import merges safely without deleting existing data.
+- Music files themselves are never deleted by clearing app data or importing backups.
+
+### System layout
+
+- Status-bar icons do not overlap the search bar or other content.
+- The search field and its clickable area are fully accessible.
+- The bottom navigation and mini-player do not overlap.
+- System navigation areas are respected.
+- The keyboard does not hide essential controls.
+- The layout works in both themes on the actual Android device.
+
+## 27. Final Deliverables
+
+When development is complete, provide:
+
+1. The complete working OromoLyrics 2.0 source code.
+2. All necessary Android integration files.
+3. A clear project folder structure.
+4. Any required setup instructions.
+5. Instructions for running the web application or development environment.
+6. Instructions for building and installing the Android APK.
+7. A list of completed features.
+8. Any genuine external dependencies, limitations, or required configuration.
+9. Test results, including system-bar layout verification.
+10. The location of the generated APK, with a working download path when the build environment provides one.
+
+Use complete code for implementation changes, not isolated snippets that leave the developer guessing where everything belongs.
+
+If a feature depends on a missing catalog API, authorized audio source, or external configuration, identify that dependency honestly and implement the supported portions without pretending the missing integration is complete.
+
+## Final Product Principle
+
+OromoLyrics 2.0 should be a reliable, easy-to-use Afaan Oromoo music player where **finding songs, reading lyrics, synchronizing lines, and managing personal music requires as few steps as possible**.
+
+Keep the interface clean. Keep the lyrics prominent. Keep personal data private. Keep playback reliable. Preserve the original six-color identity. Respect Android system UI. Avoid unnecessary features.
+
+Do not declare the project finished until the main workflows work end to end and the application has been built and tested successfully.
