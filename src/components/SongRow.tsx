@@ -2,7 +2,9 @@ import React from 'react';
 import { Song } from '../types';
 import { useMusic } from '../context/MusicContext';
 import { t } from '../utils/i18n';
-import { Play, Pause, MoreVertical, Heart, AlertCircle, ExternalLink } from 'lucide-react';
+import { formatDuration } from '../utils/lrc';
+import { Play, Pause, MoreVertical, Heart, BookOpen, FolderSearch } from 'lucide-react';
+import { ArtworkThumb } from './ArtworkThumb';
 
 interface SongRowProps {
   song: Song;
@@ -10,6 +12,7 @@ interface SongRowProps {
   onOpenMenu?: (song: Song, e: React.MouseEvent) => void;
   showRemoveFromPlaylist?: boolean;
   onRemoveFromPlaylist?: (songId: string) => void;
+  matchedSnippet?: string;
 }
 
 export const SongRow: React.FC<SongRowProps> = ({
@@ -18,29 +21,32 @@ export const SongRow: React.FC<SongRowProps> = ({
   onOpenMenu,
   showRemoveFromPlaylist,
   onRemoveFromPlaylist,
+  matchedSnippet,
 }) => {
   const {
     currentSong,
     isPlaying,
     playSong,
     togglePlay,
-    setFullPlayerOpen,
+    openSongPage,
     isFavorite,
     toggleFavorite,
+    getSongLyrics,
     language,
     setLocateFileSong,
+    setContextMenuSong,
   } = useMusic();
 
   const isCurrent = currentSong?.id === song.id;
   const isThisPlaying = isCurrent && isPlaying;
   const favorited = isFavorite(song.id);
+  const { lines, rawLyrics } = getSongLyrics(song);
+  const lineCount = lines.length > 0 ? lines.length : rawLyrics ? rawLyrics.split('\n').filter(Boolean).length : 0;
 
-  const handlePlayClick = (e: React.MouseEvent) => {
+  const handlePrimaryPlay = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!song.isAvailable) {
-      if (song.source === 'device') {
-        setLocateFileSong(song);
-      }
+      openSongPage(song, contextList);
       return;
     }
     if (isCurrent) {
@@ -50,170 +56,147 @@ export const SongRow: React.FC<SongRowProps> = ({
     }
   };
 
-  const handleRowClick = () => {
-    if (isCurrent) {
-      setFullPlayerOpen(true);
-    } else if (song.isAvailable) {
-      playSong(song, contextList);
-      setFullPlayerOpen(true);
+  const handleMenuClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (onOpenMenu) {
+      onOpenMenu(song, e);
     } else {
-      // If unavailable, still open full player to view lyrics or locate file
-      setFullPlayerOpen(true);
+      setContextMenuSong(song);
     }
   };
 
   return (
-    <div
-      onClick={handleRowClick}
-      className={`group relative flex items-center gap-3 p-3 rounded-2xl transition-all cursor-pointer border ${
+    <article
+      onClick={() => openSongPage(song, contextList)}
+      className={`group rounded-2xl p-4 transition-colors cursor-pointer border ${
         isCurrent
-          ? 'bg-[#2D4354]/30 border-[#9E6752]/50 dark:bg-[#2D4354]/50 dark:border-[#FED7A5]/30'
-          : 'bg-white dark:bg-[#272C39]/50 border-[#DDD4C5] dark:border-[#384252] hover:bg-[#2D4354]/10 dark:hover:bg-[#2D4354]/30'
+          ? 'bg-[#F5E9D3] dark:bg-[#3A251B] border-[#9B2226]/50 dark:border-[#D9A441]/50'
+          : 'bg-white dark:bg-[#332017] border-[#E5D4B8] dark:border-[#4D3427] hover:border-[#D9A441]'
       }`}
     >
-      {/* Cover / Placeholder */}
-      <div className="relative w-12 h-12 flex-shrink-0 rounded-xl overflow-hidden bg-[#20212B] flex items-center justify-center border border-[#384252]/50 shadow-sm">
-        {song.coverUrl ? (
-          <img
-            src={song.coverUrl}
-            alt={song.title}
-            className={`w-full h-full object-cover transition-opacity ${!song.isAvailable ? 'opacity-40 grayscale' : ''}`}
-            loading="lazy"
-          />
-        ) : (
-          <div className="w-full h-full bg-[#2D4354] flex items-center justify-center text-[#FED7A5] font-bold text-base">
-            {song.title.slice(0, 2).toUpperCase()}
-          </div>
-        )}
+      <div className="flex items-start gap-3.5">
+        <ArtworkThumb song={song} size="md" />
 
-        {/* Play indicator overlay */}
-        {isThisPlaying && (
-          <div className="absolute inset-0 bg-[#20212B]/60 flex items-center justify-center">
-            <span className="flex gap-0.5 items-end h-4">
-              <span className="w-1 bg-[#FED7A5] rounded-full animate-bounce h-3"></span>
-              <span className="w-1 bg-[#FED7A5] rounded-full animate-bounce [animation-delay:0.15s] h-4"></span>
-              <span className="w-1 bg-[#FED7A5] rounded-full animate-bounce [animation-delay:0.3s] h-2"></span>
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Title & Artist & Source tag */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <p
-            className={`text-sm font-semibold truncate ${
-              isCurrent
-                ? 'text-[#9E6752] dark:text-[#FED7A5]'
-                : 'text-[#20212B] dark:text-[#FED7A5]'
-            }`}
-          >
+        <div className="flex-1 min-w-0">
+          <h3 className="text-base sm:text-lg font-bold text-[#2B1A12] dark:text-[#FFF7EA] leading-snug break-words">
             {song.title}
+          </h3>
+          <p className="text-sm font-medium text-[#6A5344] dark:text-[#D6C4B2] mt-0.5 break-words">
+            {song.artist}
           </p>
-          {!song.isAvailable && (
-            <span className="inline-flex items-center gap-1 text-[10px] text-white dark:text-[#FED7A5]/80 bg-[#9E6752] dark:bg-[#9E6752]/40 px-1.5 py-0.5 rounded-md flex-shrink-0">
-              <AlertCircle size={10} />
-              {song.source === 'device' ? t(language, 'locate_file') : t(language, 'audio_unavailable')}
+
+          {/* Clean unboxed metadata row */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1.5 text-xs text-[#6A5344] dark:text-[#D6C4B2] font-mono tabular-nums">
+            <span>{formatDuration(song.duration)}</span>
+            {lineCount > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-sans">
+                  {lineCount} {t(language, 'lines_label')}
+                </span>
+              </>
+            )}
+            <span aria-hidden="true">·</span>
+            <span className="font-sans">
+              {song.source === 'catalog'
+                ? t(language, 'source_catalog')
+                : song.source === 'device'
+                ? t(language, 'source_device')
+                : t(language, 'source_external')}
             </span>
+            {!song.isAvailable && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-sans font-semibold text-[#9B2226] dark:text-[#D9A441]">
+                  {song.source === 'device' ? t(language, 'file_unavailable') : t(language, 'audio_unavailable')}
+                </span>
+              </>
+            )}
+          </div>
+
+          {matchedSnippet && (
+            <p className="mt-2 text-xs italic text-[#2E6B4F] dark:text-[#D9A441] break-words">
+              &ldquo;{matchedSnippet}&rdquo;
+            </p>
           )}
         </div>
 
-        <div className="flex items-center gap-2 mt-0.5">
-          <p className="text-xs text-[#73766A] dark:text-[#FED7A5]/60 truncate">{song.artist}</p>
-          <span className="text-[10px] text-[#73766A]/60 dark:text-[#FED7A5]/40">•</span>
-          <span className="text-[10px] font-medium text-[#73766A] dark:text-[#FED7A5]/50 uppercase tracking-wider">
-            {song.source === 'catalog'
-              ? t(language, 'source_catalog')
-              : song.source === 'device'
-              ? t(language, 'source_device')
-              : t(language, 'source_external')}
-          </span>
-        </div>
+        {/* Context menu button (44x44 hitbox) */}
+        <button
+          onClick={handleMenuClick}
+          aria-label={t(language, 'menu_song_details')}
+          className="w-11 h-11 -mt-1 -mr-1.5 rounded-xl flex items-center justify-center text-[#6A5344] dark:text-[#D6C4B2] hover:text-[#2B1A12] dark:hover:text-[#FFF7EA] hover:bg-[#F5E9D3] dark:hover:bg-[#3A251B] flex-shrink-0"
+        >
+          <MoreVertical size={20} />
+        </button>
       </div>
 
-      {/* Actions */}
-      <div className="flex items-center gap-1">
-        {/* Favorite heart */}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleFavorite(song.id);
-          }}
-          aria-label={favorited ? 'Remove from favorites' : 'Add to favorites'}
-          className={`p-2 rounded-full transition-colors ${
-            favorited
-              ? 'text-[#9E6752] hover:text-[#9E6752]/80'
-              : 'text-[#FED7A5]/30 hover:text-[#FED7A5]/70'
-          }`}
-        >
-          <Heart size={18} fill={favorited ? '#9E6752' : 'none'} />
-        </button>
-
-        {/* Play / Action button */}
+      {/* Few Big Action Buttons */}
+      <div className="flex items-center gap-2.5 mt-3.5 pt-3 border-t border-[#E5D4B8]/70 dark:border-[#4D3427]/70">
         {song.isAvailable ? (
           <button
-            onClick={handlePlayClick}
-            aria-label={isThisPlaying ? 'Pause song' : 'Play song'}
-            className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${
+            onClick={handlePrimaryPlay}
+            className={`flex-1 min-h-[44px] px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-95 ${
               isThisPlaying
-                ? 'bg-[#9E6752] text-[#FED7A5] shadow-md shadow-[#9E6752]/30'
-                : 'bg-[#2D4354] text-[#FED7A5] hover:bg-[#9E6752] hover:scale-105'
+                ? 'bg-[#2E6B4F] text-[#FFF7EA]'
+                : 'bg-[#9B2226] text-[#FFF7EA]'
             }`}
           >
-            {isThisPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" className="ml-0.5" />}
+            {isThisPlaying ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
+            <span>{isThisPlaying ? t(language, 'pause') : t(language, 'open_lyrics')}</span>
           </button>
-        ) : song.externalUrl ? (
-          <a
-            href={song.externalUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            aria-label="Open external song link"
-            className="w-9 h-9 rounded-full bg-[#2D4354] text-[#FED7A5] flex items-center justify-center hover:bg-[#9E6752] transition-colors"
-          >
-            <ExternalLink size={16} />
-          </a>
-        ) : (
+        ) : song.source === 'device' ? (
           <button
             onClick={(e) => {
               e.stopPropagation();
               setLocateFileSong(song);
             }}
-            aria-label="Locate missing file"
-            className="px-2 py-1 text-xs rounded-lg bg-[#9E6752]/30 text-[#FED7A5] border border-[#9E6752]/50 hover:bg-[#9E6752]"
+            className="flex-1 min-h-[44px] px-4 rounded-xl font-bold text-sm bg-[#9B2226] text-[#FFF7EA] flex items-center justify-center gap-2"
           >
-            {t(language, 'locate_file')}
+            <FolderSearch size={17} />
+            <span>{t(language, 'locate_file')}</span>
           </button>
-        )}
-
-        {/* Context Menu Button */}
-        {onOpenMenu && (
+        ) : (
           <button
             onClick={(e) => {
               e.stopPropagation();
-              onOpenMenu(song, e);
+              openSongPage(song, contextList);
             }}
-            aria-label="Song options"
-            className="p-2 text-[#FED7A5]/50 hover:text-[#FED7A5] rounded-full hover:bg-[#2D4354]/50 transition-colors"
+            className="flex-1 min-h-[44px] px-4 rounded-xl font-bold text-sm bg-[#2E6B4F] text-[#FFF7EA] flex items-center justify-center gap-2"
           >
-            <MoreVertical size={18} />
+            <BookOpen size={17} />
+            <span>{t(language, 'open_lyrics')}</span>
           </button>
         )}
 
-        {/* Remove from playlist option if in playlist view */}
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleFavorite(song.id);
+          }}
+          aria-label={t(language, 'nav_favorites')}
+          className={`min-h-[44px] min-w-[44px] px-3 rounded-xl border flex items-center justify-center transition-colors ${
+            favorited
+              ? 'bg-[#D9A441]/25 border-[#D9A441] text-[#9B2226] dark:text-[#D9A441]'
+              : 'bg-[#FFF7EA] dark:bg-[#2B1A12] border-[#E5D4B8] dark:border-[#4D3427] text-[#6A5344] dark:text-[#D6C4B2] hover:border-[#9B2226]'
+          }`}
+        >
+          <Heart size={19} fill={favorited ? 'currentColor' : 'none'} />
+        </button>
+
         {showRemoveFromPlaylist && onRemoveFromPlaylist && (
           <button
             onClick={(e) => {
               e.stopPropagation();
               onRemoveFromPlaylist(song.id);
             }}
-            aria-label="Remove from playlist"
-            className="p-1.5 text-xs text-[#9E6752] hover:bg-[#9E6752]/20 rounded-md"
+            aria-label={t(language, 'playlists_removed_success')}
+            className="min-h-[44px] min-w-[44px] rounded-xl border border-[#9B2226]/30 text-[#9B2226] font-bold text-sm hover:bg-[#9B2226]/10"
           >
             ✕
           </button>
         )}
       </div>
-    </div>
+    </article>
   );
 };

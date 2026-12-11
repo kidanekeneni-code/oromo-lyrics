@@ -15,12 +15,12 @@ export const BottomNav: React.FC = () => {
 
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-30 flex justify-center pointer-events-none"
+      className="fixed bottom-0 left-0 right-0 z-30 bg-[#FFF7EA]/95 dark:bg-[#2B1A12]/95 backdrop-blur-md border-t border-[#2B1A12]/15 dark:border-[#FFF7EA]/15"
       style={{
-        paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 10px)',
+        paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 8px)',
       }}
     >
-      <div className="w-full max-w-md pointer-events-auto bg-white/95 dark:bg-[#20212B]/95 backdrop-blur-md border-t sm:border-x sm:rounded-t-2xl border-[#DDD4C5] dark:border-[#384252] shadow-2xl transition-colors flex items-center justify-around px-2 pt-2 pb-1">
+      <div className="max-w-5xl mx-auto grid grid-cols-4 items-center px-2 pt-1.5 pb-1">
         {navItems.map((item) => {
           const isActive = activeTab === item.id;
           const Icon = item.icon;
@@ -28,20 +28,16 @@ export const BottomNav: React.FC = () => {
             <button
               key={item.id}
               onClick={() => setActiveTab(item.id)}
-              className={`flex flex-col items-center justify-center flex-1 py-1 px-2 rounded-xl transition-all ${
+              className={`min-h-[48px] flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-colors ${
                 isActive
-                  ? 'text-[#9E6752] dark:text-[#FED7A5] font-semibold scale-105'
-                  : 'text-[#73766A] hover:text-[#20212B] dark:hover:text-[#FED7A5]/80'
+                  ? 'text-[#9B2226] dark:text-[#D9A441] font-bold'
+                  : 'text-[#6A5344] dark:text-[#D6C4B2] hover:text-[#2B1A12] dark:hover:text-[#FFF7EA]'
               }`}
             >
-              <div
-                className={`p-1 rounded-xl transition-colors ${
-                  isActive ? 'bg-[#9E6752]/20 dark:bg-[#9E6752]/30 text-[#9E6752] dark:text-[#FED7A5]' : ''
-                }`}
-              >
-                <Icon size={22} strokeWidth={isActive ? 2.5 : 2} />
-              </div>
-              <span className="text-[11px] mt-0.5 tracking-tight">{item.label}</span>
+              <Icon size={21} strokeWidth={isActive ? 2.4 : 1.9} />
+              <span className="text-[11px] mt-0.5 whitespace-nowrap leading-none">
+                {item.label}
+              </span>
             </button>
           );
         })}

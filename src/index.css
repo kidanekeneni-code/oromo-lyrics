@@ -1,44 +1,32 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   :root {
-    --color-slate-blue: #2D4354;
-    --color-muted-sage: #73766A;
-    --color-soft-peach: #FED7A5;
-    --color-terracotta: #9E6752;
-    --color-plum-brown: #534145;
-    --color-deep-charcoal: #20212B;
+    --color-cream: #FFF7EA;
+    --color-cream-soft: #F5E9D3;
+    --color-brown: #2B1A12;
+    --color-brown-muted: #6A5344;
+    --color-red: #9B2226;
+    --color-gold: #D9A441;
+    --color-green: #2E6B4F;
 
-    /* Light mode values */
-    --bg-primary: #F8F4EC;
-    --bg-secondary: #EFE7DA;
+    --bg-primary: #FFF7EA;
+    --bg-secondary: #F5E9D3;
     --bg-card: #FFFFFF;
-    --text-primary: #20212B;
-    --text-muted: #534145;
-    --text-accent: #9E6752;
-    --border-color: #DDD4C5;
-    --active-item: #FED7A5;
-
-    /* Safe Area insets */
-    --safe-top: env(safe-area-inset-top, 0px);
-    --safe-bottom: env(safe-area-inset-bottom, 0px);
-    --safe-left: env(safe-area-inset-left, 0px);
-    --safe-right: env(safe-area-inset-right, 0px);
-
-    /* Dedicated status bar clearance: at least 24px on mobile or safe-area */
-    --status-bar-height: max(env(safe-area-inset-top, 0px), 12px);
+    --text-primary: #2B1A12;
+    --text-muted: #6A5344;
+    --border-color: #E5D4B8;
   }
 
   .dark {
-    /* Dark mode values (default) */
-    --bg-primary: #20212B;
-    --bg-secondary: #2D4354;
-    --bg-card: #272C39;
-    --text-primary: #FED7A5;
-    --text-muted: #B3ADA3;
-    --text-accent: #FED7A5;
-    --border-color: #384252;
-    --active-item: #9E6752;
+    --bg-primary: #2B1A12;
+    --bg-secondary: #3A251B;
+    --bg-card: #332017;
+    --text-primary: #FFF7EA;
+    --text-muted: #D6C4B2;
+    --border-color: #4D3427;
   }
 }
 
@@ -49,33 +37,39 @@ body {
   color: var(--text-primary);
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   -webkit-tap-highlight-color: transparent;
-  user-select: none;
 }
 
-/* Custom smooth scrollbar */
+.font-display {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+.font-mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* Smooth scrollbar */
 ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-muted-sage);
+  background: #D9A441;
   border-radius: 9999px;
-  opacity: 0.4;
 }
 
-/* Lyrics text sizing classes */
+/* Big comfortable lyrics sizing */
 .lyrics-text-sm {
-  font-size: 1.05rem;
-  line-height: 1.65;
+  font-size: 1.2rem;
+  line-height: 1.7;
 }
 .lyrics-text-md {
-  font-size: 1.25rem;
+  font-size: 1.45rem;
   line-height: 1.75;
 }
 .lyrics-text-lg {
-  font-size: 1.55rem;
-  line-height: 1.85;
+  font-size: 1.75rem;
+  line-height: 1.8;
 }

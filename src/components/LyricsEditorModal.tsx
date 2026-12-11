@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Song, LyricLine } from '../types';
+import { LyricLine } from '../types';
 import { useMusic } from '../context/MusicContext';
 import { t } from '../utils/i18n';
 import { formatDuration, shiftLyricTimestamps } from '../utils/lrc';
@@ -15,7 +15,7 @@ import {
   FastForward,
   Rewind,
   Save,
-  Check,
+  ShieldAlert,
 } from 'lucide-react';
 
 export const LyricsEditorModal: React.FC = () => {
@@ -23,21 +23,32 @@ export const LyricsEditorModal: React.FC = () => {
     lyricsEditorSong,
     setLyricsEditorSong,
     getSongLyrics,
+    personalLyrics,
     savePersonalLyrics,
+    deletePersonalLyrics,
     importLrcFile,
     language,
     showToast,
   } = useMusic();
 
   const [activeTab, setActiveTab] = useState<'sync' | 'manual' | 'import'>('sync');
+  const [titleInput, setTitleInput] = useState<string>('');
+  const [artistInput, setArtistInput] = useState<string>('');
   const [lines, setLines] = useState<LyricLine[]>([]);
   const [manualText, setManualText] = useState<string>('');
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [selectedLineIndex, setSelectedLineIndex] = useState<number>(0);
+  const [confirmDelete, setConfirmDelete] = useState<boolean>(false);
 
   useEffect(() => {
     if (!lyricsEditorSong) return;
+    setTitleInput(lyricsEditorSong.title);
+    setArtistInput(lyricsEditorSong.artist);
+    setConfirmDelete(false);
+    setIsPlaying(false);
+    setCurrentTime(0);
+
     const { lines: currentLines, rawLyrics } = getSongLyrics(lyricsEditorSong);
     if (currentLines.length > 0) {
       setLines(JSON.parse(JSON.stringify(currentLines)));
@@ -53,14 +64,22 @@ export const LyricsEditorModal: React.FC = () => {
         }))
       );
     } else {
-      setLines([
-        { id: '1', time: 0, text: '' },
-      ]);
+      setLines([{ id: '1', time: 0, text: '' }]);
       setManualText('');
     }
   }, [lyricsEditorSong, getSongLyrics]);
 
+  const closeModal = () => {
+    if (isPlaying) {
+      audioPlayer.pause();
+      setIsPlaying(false);
+    }
+    setLyricsEditorSong(null);
+  };
+
   if (!lyricsEditorSong) return null;
+
+  const hasPersonalCopy = Boolean(personalLyrics[lyricsEditorSong.id]);
 
   const togglePreviewPlay = async () => {
     if (isPlaying) {
@@ -76,12 +95,11 @@ export const LyricsEditorModal: React.FC = () => {
           () => setIsPlaying(false)
         );
       } else {
-        showToast(language === 'om' ? 'Sagaleen hin jiru garuu jechoota qindeessuu dandeessa.' : 'Audio unavailable, but you can still synchronize timestamps.');
+        showToast(t(language, 'no_audio_source'));
       }
     }
   };
 
-  // Timestamp next unsynced or selected line to current audio playback time
   const handleTimestampCurrent = () => {
     const stampTime = Math.round(currentTime * 10) / 10;
     const targetIdx = selectedLineIndex >= 0 && selectedLineIndex < lines.length ? selectedLineIndex : 0;
@@ -93,54 +111,49 @@ export const LyricsEditorModal: React.FC = () => {
     };
     setLines(updated);
 
-    // Automatically advance to the next line for continuous live stamping!
     if (targetIdx + 1 < lines.length) {
       setSelectedLineIndex(targetIdx + 1);
     }
   };
 
-  // Shift all timestamps offset
   const handleShiftOffset = (offset: number) => {
     setLines(shiftLyricTimestamps(lines, offset));
   };
 
-  // Update line text
   const handleUpdateLineText = (index: number, newText: string) => {
     const updated = [...lines];
-    updated[index].text = newText;
+    updated[index] = { ...updated[index], text: newText };
     setLines(updated);
   };
 
-  // Update line timestamp directly
   const handleUpdateLineTime = (index: number, timeStr: string) => {
     const num = parseFloat(timeStr);
     const updated = [...lines];
-    updated[index].time = isNaN(num) ? -1 : Math.max(0, num);
+    updated[index] = { ...updated[index], time: isNaN(num) ? -1 : Math.max(0, num) };
     setLines(updated);
   };
 
-  // Add line
   const handleAddLine = () => {
+    const nextIdx = lines.length;
     setLines([
       ...lines,
       {
         id: `line_${Date.now()}`,
-        time: lines.length > 0 ? Math.max(0, lines[lines.length - 1].time + 3) : 0,
+        time: lines.length > 0 && lines[lines.length - 1].time >= 0 ? Math.max(0, lines[lines.length - 1].time + 3) : 0,
         text: '',
       },
     ]);
-    setSelectedLineIndex(lines.length);
+    setSelectedLineIndex(nextIdx);
   };
 
-  // Remove line
   const handleRemoveLine = (index: number) => {
-    setLines(lines.filter((_, i) => i !== index));
-    if (selectedLineIndex >= lines.length - 1) {
-      setSelectedLineIndex(Math.max(0, lines.length - 2));
+    const next = lines.filter((_, i) => i !== index);
+    setLines(next);
+    if (selectedLineIndex >= next.length) {
+      setSelectedLineIndex(Math.max(0, next.length - 1));
     }
   };
 
-  // Convert manual text to lines
   const handleApplyManualText = () => {
     const split = manualText.split('\n').filter(l => l.trim().length > 0);
     setLines(
@@ -152,10 +165,9 @@ export const LyricsEditorModal: React.FC = () => {
     );
     setActiveTab('sync');
     setSelectedLineIndex(0);
-    showToast(language === 'om' ? 'Jechoonni gara qindeessaatti jijjiiramaniiru.' : 'Text converted to lyric lines.');
+    showToast(t(language, 'sync_convert_lines'));
   };
 
-  // Save changes locally
   const handleSave = () => {
     const validLines = lines.filter(l => l.text.trim().length > 0);
     const hasTimestamps = validLines.some(l => l.time >= 0);
@@ -163,10 +175,18 @@ export const LyricsEditorModal: React.FC = () => {
       lyricsEditorSong.id,
       validLines,
       validLines.map(l => l.text).join('\n'),
-      hasTimestamps ? 'synced' : 'unsynced'
+      hasTimestamps ? 'synced' : 'unsynced',
+      titleInput.trim() !== lyricsEditorSong.title ? titleInput.trim() : undefined,
+      artistInput.trim() !== lyricsEditorSong.artist ? artistInput.trim() : undefined
     );
     showToast(t(language, 'sync_save_success'));
-    setLyricsEditorSong(null);
+    closeModal();
+  };
+
+  const handleDeletePersonal = () => {
+    deletePersonalLyrics(lyricsEditorSong.id);
+    showToast(t(language, 'sync_deleted_success'));
+    closeModal();
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -175,123 +195,151 @@ export const LyricsEditorModal: React.FC = () => {
     const file = files[0];
     const res = await importLrcFile(file, lyricsEditorSong.id);
     if (res.success) {
-      showToast(language === 'om' ? `Jechoonni ${res.lineCount} galaniiru!` : `Imported ${res.lineCount} lines!`);
-      setLyricsEditorSong(null);
+      showToast(t(language, 'sync_save_success'));
+      closeModal();
     } else {
-      showToast(t(language, 'sync_unmatched_lrc'));
+      showToast(t(language, 'sync_lrc_import_error'));
     }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex flex-col justify-end sm:justify-center items-center p-0 sm:p-4 animate-in fade-in"
-      style={{
-        paddingTop: 'max(env(safe-area-inset-top, 0px), 10px)',
-      }}
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex flex-col justify-end sm:justify-center items-center p-0 sm:p-4"
+      style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 10px)' }}
     >
-      <div className="w-full sm:max-w-xl bg-[#20212B] border border-[#384252] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
-        {/* Header */}
-        <header className="px-5 py-3 border-b border-[#384252] flex items-center justify-between flex-shrink-0">
-          <div>
-            <h2 className="text-base font-bold text-[#FED7A5]">{t(language, 'sync_editor_title')}</h2>
-            <p className="text-xs text-[#73766A] truncate">
+      <div className="w-full sm:max-w-xl bg-white dark:bg-[#332017] border border-[#E5D4B8] dark:border-[#4D3427] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+        <header className="px-5 py-3 border-b border-[#E5D4B8] dark:border-[#4D3427] flex items-center justify-between flex-shrink-0">
+          <div className="min-w-0 pr-2">
+            <h2 className="text-base font-bold text-[#2B1A12] dark:text-[#FFF7EA] truncate">
+              {t(language, 'sync_editor_title')}
+            </h2>
+            <p className="text-xs text-[#6A5344] dark:text-[#D6C4B2] truncate">
               {lyricsEditorSong.title} — {lyricsEditorSong.artist}
             </p>
           </div>
           <button
-            onClick={() => setLyricsEditorSong(null)}
-            className="p-1.5 text-[#FED7A5]/70 hover:text-[#FED7A5] rounded-full hover:bg-[#2D4354]"
-            aria-label="Close editor"
+            onClick={closeModal}
+            className="w-9 h-9 flex items-center justify-center text-[#6A5344] hover:text-[#2B1A12] dark:text-[#D6C4B2] dark:hover:text-[#FFF7EA] rounded-full"
+            aria-label={t(language, 'close_btn')}
           >
             <X size={20} />
           </button>
         </header>
 
-        {/* Tab Switcher */}
-        <div className="flex border-b border-[#384252] px-4 bg-[#272C39]/50">
+        <div className="px-4 pt-3 pb-2 bg-[#FFF7EA] dark:bg-[#2B1A12] border-b border-[#E5D4B8] dark:border-[#4D3427] space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-[#6A5344] dark:text-[#D6C4B2] mb-1">
+                {t(language, 'sync_song_title_label')}
+              </label>
+              <input
+                type="text"
+                value={titleInput}
+                onChange={(e) => setTitleInput(e.target.value)}
+                className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#332017] border border-[#E5D4B8] dark:border-[#4D3427] rounded-xl text-[#2B1A12] dark:text-[#FFF7EA] focus:outline-none focus:border-[#9B2226]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-[#6A5344] dark:text-[#D6C4B2] mb-1">
+                {t(language, 'sync_artist_label')}
+              </label>
+              <input
+                type="text"
+                value={artistInput}
+                onChange={(e) => setArtistInput(e.target.value)}
+                className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#332017] border border-[#E5D4B8] dark:border-[#4D3427] rounded-xl text-[#2B1A12] dark:text-[#FFF7EA] focus:outline-none focus:border-[#9B2226]"
+              />
+            </div>
+          </div>
+
+          {lyricsEditorSong.source === 'catalog' && (
+            <p className="text-[11px] text-[#6A5344] dark:text-[#D6C4B2] flex items-center gap-1.5">
+              <ShieldAlert size={13} className="text-[#9B2226] dark:text-[#D9A441] flex-shrink-0" />
+              <span>{t(language, 'sync_catalog_protected')}</span>
+            </p>
+          )}
+        </div>
+
+        <div className="flex border-b border-[#E5D4B8] dark:border-[#4D3427] px-4 bg-[#F5E9D3]/50 dark:bg-[#3A251B]/50">
           <button
             onClick={() => setActiveTab('sync')}
-            className={`py-2 px-3 text-xs font-semibold border-b-2 transition-all ${
+            className={`py-2.5 px-3 text-xs font-bold border-b-2 transition-colors ${
               activeTab === 'sync'
-                ? 'border-[#9E6752] text-[#FED7A5]'
-                : 'border-transparent text-[#73766A] hover:text-[#FED7A5]'
+                ? 'border-[#9B2226] text-[#2B1A12] dark:text-[#FFF7EA]'
+                : 'border-transparent text-[#6A5344] dark:text-[#D6C4B2]'
             }`}
           >
             {t(language, 'sync_lyrics')}
           </button>
           <button
             onClick={() => setActiveTab('manual')}
-            className={`py-2 px-3 text-xs font-semibold border-b-2 transition-all ${
+            className={`py-2.5 px-3 text-xs font-bold border-b-2 transition-colors ${
               activeTab === 'manual'
-                ? 'border-[#9E6752] text-[#FED7A5]'
-                : 'border-transparent text-[#73766A] hover:text-[#FED7A5]'
+                ? 'border-[#9B2226] text-[#2B1A12] dark:text-[#FFF7EA]'
+                : 'border-transparent text-[#6A5344] dark:text-[#D6C4B2]'
             }`}
           >
             {t(language, 'sync_manual_tab')}
           </button>
           <button
             onClick={() => setActiveTab('import')}
-            className={`py-2 px-3 text-xs font-semibold border-b-2 transition-all ${
+            className={`py-2.5 px-3 text-xs font-bold border-b-2 transition-colors ${
               activeTab === 'import'
-                ? 'border-[#9E6752] text-[#FED7A5]'
-                : 'border-transparent text-[#73766A] hover:text-[#FED7A5]'
+                ? 'border-[#9B2226] text-[#2B1A12] dark:text-[#FFF7EA]'
+                : 'border-transparent text-[#6A5344] dark:text-[#D6C4B2]'
             }`}
           >
             {t(language, 'sync_lrc_import_tab')}
           </button>
         </div>
 
-        {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {activeTab === 'sync' && (
             <div className="space-y-4">
-              {/* Playback preview controller */}
-              <div className="bg-[#2D4354]/40 border border-[#384252] rounded-2xl p-3 flex items-center justify-between">
+              <div className="bg-[#F5E9D3] dark:bg-[#2B1A12] border border-[#E5D4B8] dark:border-[#4D3427] rounded-2xl p-3 flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <button
                     onClick={togglePreviewPlay}
-                    aria-label={isPlaying ? 'Pause preview' : 'Play preview'}
-                    className="w-10 h-10 rounded-full bg-[#9E6752] text-[#FED7A5] flex items-center justify-center hover:scale-105 transition-transform"
+                    aria-label={isPlaying ? t(language, 'pause') : t(language, 'play')}
+                    className="w-10 h-10 rounded-full bg-[#9B2226] text-[#FFF7EA] flex items-center justify-center"
                   >
                     {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" className="ml-0.5" />}
                   </button>
                   <div>
-                    <span className="text-xs text-[#73766A] block">{t(language, 'sync_live_preview')}</span>
-                    <span className="text-sm font-mono font-bold text-[#FED7A5]">{formatDuration(currentTime, true)}</span>
+                    <span className="text-xs text-[#6A5344] dark:text-[#D6C4B2] block">
+                      {t(language, 'sync_live_preview')}
+                    </span>
+                    <span className="text-sm font-mono font-bold text-[#2B1A12] dark:text-[#FFF7EA]">
+                      {formatDuration(currentTime, true)}
+                    </span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => handleShiftOffset(-0.5)}
-                    className="px-2 py-1 text-xs rounded-lg bg-[#20212B] border border-[#384252] text-[#FED7A5] hover:bg-[#2D4354] flex items-center gap-1"
-                    title="Shift all timestamps backward 0.5s"
+                    className="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-white dark:bg-[#332017] border border-[#E5D4B8] dark:border-[#4D3427] text-[#2B1A12] dark:text-[#FFF7EA] flex items-center gap-1"
                   >
-                    <Rewind size={12} /> -0.5s
+                    <Rewind size={12} /> {t(language, 'sync_offset_back')}
                   </button>
                   <button
                     onClick={() => handleShiftOffset(0.5)}
-                    className="px-2 py-1 text-xs rounded-lg bg-[#20212B] border border-[#384252] text-[#FED7A5] hover:bg-[#2D4354] flex items-center gap-1"
-                    title="Shift all timestamps forward 0.5s"
+                    className="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-white dark:bg-[#332017] border border-[#E5D4B8] dark:border-[#4D3427] text-[#2B1A12] dark:text-[#FFF7EA] flex items-center gap-1"
                   >
-                    <FastForward size={12} /> +0.5s
+                    <FastForward size={12} /> {t(language, 'sync_offset_forward')}
                   </button>
                 </div>
               </div>
 
-              {/* Timestamp Next Line Primary Action Button */}
               <button
                 onClick={handleTimestampCurrent}
-                className="w-full py-3 rounded-2xl bg-[#9E6752] text-[#FED7A5] font-bold text-sm shadow-md hover:bg-[#9E6752]/90 flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+                className="w-full min-h-[46px] py-3 rounded-2xl bg-[#9B2226] text-[#FFF7EA] font-bold text-sm shadow-md flex items-center justify-center gap-2"
               >
                 <Clock size={18} />
                 <span>{t(language, 'sync_timestamp_next')}</span>
-                <span className="text-xs opacity-75">
-                  (Line #{selectedLineIndex + 1}: {lines[selectedLineIndex]?.text.slice(0, 15) || '...'})
-                </span>
+                <span className="text-xs opacity-80">(#{selectedLineIndex + 1})</span>
               </button>
 
-              {/* Lyric Lines list */}
               <div className="space-y-2">
                 {lines.map((line, idx) => {
                   const isSelected = idx === selectedLineIndex;
@@ -299,31 +347,29 @@ export const LyricsEditorModal: React.FC = () => {
                     <div
                       key={line.id || idx}
                       onClick={() => setSelectedLineIndex(idx)}
-                      className={`flex items-center gap-2 p-2 rounded-xl border transition-all cursor-pointer ${
+                      className={`flex items-center gap-2 p-2 rounded-xl border transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-[#2D4354]/60 border-[#FED7A5]/50 ring-1 ring-[#FED7A5]/30'
-                          : 'bg-[#272C39]/40 border-[#384252]/40 hover:bg-[#2D4354]/20'
+                          ? 'bg-[#D9A441]/25 border-[#9B2226]'
+                          : 'bg-[#FFF7EA] dark:bg-[#2B1A12] border-[#E5D4B8] dark:border-[#4D3427]'
                       }`}
                     >
-                      <span className="text-xs font-mono text-[#73766A] w-5 text-right">{idx + 1}</span>
+                      <span className="text-xs font-mono text-[#6A5344] w-5 text-right">{idx + 1}</span>
 
-                      {/* Timestamp input */}
                       <input
                         type="number"
                         step={0.1}
                         value={line.time >= 0 ? line.time : ''}
                         placeholder="--:--"
                         onChange={(e) => handleUpdateLineTime(idx, e.target.value)}
-                        className="w-20 px-2 py-1 text-xs font-mono bg-[#20212B] border border-[#384252] rounded-lg text-[#FED7A5] focus:outline-none focus:border-[#FED7A5]"
+                        className="w-20 px-2 py-1 text-xs font-mono bg-white dark:bg-[#332017] border border-[#E5D4B8] dark:border-[#4D3427] rounded-lg text-[#2B1A12] dark:text-[#FFF7EA]"
                       />
 
-                      {/* Line Text input */}
                       <input
                         type="text"
                         value={line.text}
                         onChange={(e) => handleUpdateLineText(idx, e.target.value)}
-                        placeholder="Lyric line text..."
-                        className="flex-1 px-2 py-1 text-xs bg-transparent border-b border-transparent focus:border-[#FED7A5] text-[#FED7A5] focus:outline-none"
+                        placeholder="..."
+                        className="flex-1 px-2 py-1 text-xs bg-transparent text-[#2B1A12] dark:text-[#FFF7EA] focus:outline-none"
                       />
 
                       <button
@@ -331,8 +377,8 @@ export const LyricsEditorModal: React.FC = () => {
                           e.stopPropagation();
                           handleRemoveLine(idx);
                         }}
-                        className="p-1 text-[#73766A] hover:text-[#9E6752]"
-                        aria-label="Delete line"
+                        className="p-1 text-[#6A5344] hover:text-[#9B2226]"
+                        aria-label={t(language, 'cancel_btn')}
                       >
                         <Trash2 size={14} />
                       </button>
@@ -343,48 +389,42 @@ export const LyricsEditorModal: React.FC = () => {
 
               <button
                 onClick={handleAddLine}
-                className="w-full py-2 border border-dashed border-[#384252] rounded-xl text-xs text-[#FED7A5]/70 hover:text-[#FED7A5] hover:border-[#FED7A5]/50 flex items-center justify-center gap-1.5"
+                className="w-full py-2.5 border border-dashed border-[#E5D4B8] dark:border-[#4D3427] rounded-xl text-xs font-bold text-[#6A5344] dark:text-[#D6C4B2] hover:text-[#9B2226] hover:border-[#9B2226] flex items-center justify-center gap-1.5"
               >
                 <Plus size={14} />
-                <span>Add New Line</span>
+                <span>{t(language, 'sync_add_line')}</span>
               </button>
             </div>
           )}
 
           {activeTab === 'manual' && (
             <div className="space-y-3">
-              <p className="text-xs text-[#73766A]">
-                Type or paste lyrics line by line. You can then synchronize timestamps in the Sync tab.
-              </p>
               <textarea
                 value={manualText}
                 onChange={(e) => setManualText(e.target.value)}
                 rows={10}
-                placeholder="Enter song lyrics here..."
-                className="w-full p-3 bg-[#20212B] border border-[#384252] rounded-2xl text-sm text-[#FED7A5] focus:outline-none focus:border-[#FED7A5] font-sans"
+                placeholder={t(language, 'sync_manual_tab')}
+                className="w-full p-3 bg-[#FFF7EA] dark:bg-[#2B1A12] border border-[#E5D4B8] dark:border-[#4D3427] rounded-2xl text-sm text-[#2B1A12] dark:text-[#FFF7EA] focus:outline-none focus:border-[#9B2226] font-sans"
               />
               <button
                 onClick={handleApplyManualText}
-                className="w-full py-2.5 rounded-xl bg-[#2D4354] text-[#FED7A5] font-semibold text-xs hover:bg-[#9E6752] transition-colors"
+                className="w-full min-h-[44px] rounded-xl bg-[#2E6B4F] text-[#FFF7EA] font-bold text-xs"
               >
-                Convert to Lyric Lines
+                {t(language, 'sync_convert_lines')}
               </button>
             </div>
           )}
 
           {activeTab === 'import' && (
             <div className="space-y-4 text-center py-6">
-              <div className="w-16 h-16 mx-auto rounded-2xl bg-[#2D4354]/40 flex items-center justify-center text-[#FED7A5] border border-[#384252]">
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-[#F5E9D3] dark:bg-[#2B1A12] flex items-center justify-center text-[#9B2226] dark:text-[#D9A441] border border-[#E5D4B8] dark:border-[#4D3427]">
                 <Upload size={28} />
               </div>
-              <div>
-                <h4 className="text-sm font-bold text-[#FED7A5]">Import .LRC File</h4>
-                <p className="text-xs text-[#73766A] mt-1">
-                  Upload an existing LRC file with timestamps to link with this song.
-                </p>
-              </div>
-              <label className="inline-block px-5 py-2.5 rounded-full bg-[#9E6752] text-[#FED7A5] font-semibold text-xs shadow-md cursor-pointer hover:bg-[#9E6752]/90">
-                Choose .LRC File
+              <h4 className="text-sm font-bold text-[#2B1A12] dark:text-[#FFF7EA]">
+                {t(language, 'sync_lrc_import_tab')}
+              </h4>
+              <label className="inline-block px-5 py-3 rounded-xl bg-[#9B2226] text-[#FFF7EA] font-bold text-xs shadow-md cursor-pointer">
+                {t(language, 'sync_choose_lrc')}
                 <input
                   type="file"
                   accept=".lrc"
@@ -396,21 +436,50 @@ export const LyricsEditorModal: React.FC = () => {
           )}
         </div>
 
-        {/* Footer actions */}
-        <footer className="p-4 border-t border-[#384252] flex items-center justify-between flex-shrink-0 bg-[#272C39]/40">
-          <button
-            onClick={() => setLyricsEditorSong(null)}
-            className="px-4 py-2 text-xs font-semibold text-[#73766A] hover:text-[#FED7A5]"
-          >
-            {t(language, 'cancel_btn')}
-          </button>
-          <button
-            onClick={handleSave}
-            className="px-5 py-2.5 rounded-xl bg-[#9E6752] text-[#FED7A5] font-semibold text-xs flex items-center gap-1.5 shadow-md hover:bg-[#9E6752]/90"
-          >
-            <Save size={16} />
-            <span>{t(language, 'save_btn')}</span>
-          </button>
+        <footer className="p-4 border-t border-[#E5D4B8] dark:border-[#4D3427] flex items-center justify-between gap-2 flex-shrink-0 bg-[#FFF7EA] dark:bg-[#2B1A12]">
+          <div>
+            {hasPersonalCopy && !confirmDelete && (
+              <button
+                onClick={() => setConfirmDelete(true)}
+                className="px-3 py-2 text-xs font-bold text-[#9B2226] hover:bg-[#9B2226]/10 rounded-xl flex items-center gap-1"
+              >
+                <Trash2 size={14} />
+                <span>{t(language, 'sync_delete_personal')}</span>
+              </button>
+            )}
+            {confirmDelete && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={handleDeletePersonal}
+                  className="px-3 py-1.5 rounded-lg bg-[#9B2226] text-[#FFF7EA] text-xs font-bold"
+                >
+                  {t(language, 'confirm_btn')}
+                </button>
+                <button
+                  onClick={() => setConfirmDelete(false)}
+                  className="px-2 py-1.5 text-xs text-[#6A5344]"
+                >
+                  {t(language, 'cancel_btn')}
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={closeModal}
+              className="px-4 py-2 text-xs font-bold text-[#6A5344] dark:text-[#D6C4B2]"
+            >
+              {t(language, 'cancel_btn')}
+            </button>
+            <button
+              onClick={handleSave}
+              className="min-h-[42px] px-5 py-2 rounded-xl bg-[#9B2226] text-[#FFF7EA] font-bold text-xs flex items-center gap-1.5 shadow-md"
+            >
+              <Save size={16} />
+              <span>{t(language, 'save_btn')}</span>
+            </button>
+          </div>
         </footer>
       </div>
     </div>

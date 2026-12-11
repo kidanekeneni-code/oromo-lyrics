@@ -31,7 +31,7 @@ export const PlaylistModal: React.FC = () => {
 
   const handleCreateAndAdd = () => {
     if (!newPlaylistName.trim()) return;
-    const newId = createPlaylist(newPlaylistName.trim(), playlistModalSong.id);
+    createPlaylist(newPlaylistName.trim(), playlistModalSong.id);
     showToast(t(language, 'playlists_added_success'));
     setNewPlaylistName('');
     setShowCreateInput(false);
@@ -40,30 +40,28 @@ export const PlaylistModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex flex-col justify-end sm:justify-center items-center p-0 sm:p-4 animate-in fade-in"
-      style={{
-        paddingTop: 'max(env(safe-area-inset-top, 0px), 10px)',
-      }}
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex flex-col justify-end sm:justify-center items-center p-0 sm:p-4"
+      style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 10px)' }}
     >
-      <div className="w-full sm:max-w-md bg-[#20212B] border border-[#384252] rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 space-y-4">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-[#384252]">
-          <div>
-            <h3 className="text-base font-bold text-[#FED7A5]">{t(language, 'menu_add_to_playlist')}</h3>
-            <p className="text-xs text-[#73766A] truncate max-w-[280px]">
+      <div className="w-full sm:max-w-md bg-white dark:bg-[#332017] border border-[#E5D4B8] dark:border-[#4D3427] rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-[#E5D4B8] dark:border-[#4D3427]">
+          <div className="min-w-0 pr-2">
+            <h3 className="text-base font-bold text-[#2B1A12] dark:text-[#FFF7EA]">
+              {t(language, 'menu_add_to_playlist')}
+            </h3>
+            <p className="text-xs text-[#6A5344] dark:text-[#D6C4B2] truncate max-w-[280px]">
               {playlistModalSong.title} — {playlistModalSong.artist}
             </p>
           </div>
           <button
             onClick={() => setPlaylistModalSong(null)}
-            className="p-1.5 text-[#FED7A5]/70 hover:text-[#FED7A5] rounded-full hover:bg-[#2D4354]"
-            aria-label="Close"
+            className="w-9 h-9 flex items-center justify-center text-[#6A5344] hover:text-[#2B1A12] dark:text-[#D6C4B2] dark:hover:text-[#FFF7EA] rounded-full"
+            aria-label={t(language, 'close_btn')}
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Create new playlist option */}
         {showCreateInput ? (
           <div className="flex items-center gap-2">
             <input
@@ -72,20 +70,21 @@ export const PlaylistModal: React.FC = () => {
               value={newPlaylistName}
               onChange={(e) => setNewPlaylistName(e.target.value)}
               placeholder={t(language, 'playlists_name_placeholder')}
-              className="flex-1 px-3 py-2 text-xs bg-[#2D4354]/40 border border-[#384252] rounded-xl text-[#FED7A5] focus:outline-none focus:border-[#FED7A5]"
+              className="flex-1 h-11 px-3 text-xs bg-[#FFF7EA] dark:bg-[#2B1A12] border border-[#E5D4B8] dark:border-[#4D3427] rounded-xl text-[#2B1A12] dark:text-[#FFF7EA]"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleCreateAndAdd();
               }}
             />
             <button
               onClick={handleCreateAndAdd}
-              className="px-3 py-2 bg-[#9E6752] text-[#FED7A5] rounded-xl text-xs font-semibold hover:bg-[#9E6752]/90"
+              className="min-h-[44px] px-3 bg-[#9B2226] text-[#FFF7EA] rounded-xl text-xs font-bold"
             >
               {t(language, 'playlists_create_btn')}
             </button>
             <button
               onClick={() => setShowCreateInput(false)}
-              className="p-2 text-xs text-[#73766A] hover:text-[#FED7A5]"
+              className="p-2 text-xs text-[#6A5344]"
+              aria-label={t(language, 'cancel_btn')}
             >
               <X size={16} />
             </button>
@@ -93,17 +92,16 @@ export const PlaylistModal: React.FC = () => {
         ) : (
           <button
             onClick={() => setShowCreateInput(true)}
-            className="w-full py-2.5 px-3 border border-dashed border-[#384252] hover:border-[#FED7A5]/50 rounded-xl text-xs font-semibold text-[#FED7A5] flex items-center justify-center gap-2 bg-[#2D4354]/20 transition-all"
+            className="w-full min-h-[44px] px-3 border border-dashed border-[#E5D4B8] dark:border-[#4D3427] hover:border-[#9B2226] rounded-xl text-xs font-bold text-[#2B1A12] dark:text-[#FFF7EA] flex items-center justify-center gap-2 bg-[#FFF7EA] dark:bg-[#2B1A12]"
           >
             <Plus size={16} />
             <span>{t(language, 'playlists_create')}</span>
           </button>
         )}
 
-        {/* Existing playlists list */}
         <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
           {playlists.length === 0 ? (
-            <p className="text-xs text-center text-[#73766A] py-4">{t(language, 'playlists_empty')}</p>
+            <p className="text-xs text-center text-[#6A5344] py-4">{t(language, 'playlists_empty')}</p>
           ) : (
             playlists.map((pl) => {
               const alreadyIn = pl.songIds.includes(playlistModalSong.id);
@@ -111,22 +109,22 @@ export const PlaylistModal: React.FC = () => {
                 <button
                   key={pl.id}
                   onClick={() => handleSelectPlaylist(pl.id)}
-                  className={`w-full flex items-center justify-between p-3 rounded-xl border text-left transition-all ${
+                  className={`w-full flex items-center justify-between p-3 rounded-xl border text-left transition-colors ${
                     alreadyIn
-                      ? 'bg-[#2D4354]/40 border-[#384252] opacity-75'
-                      : 'bg-[#272C39]/40 border-transparent hover:bg-[#2D4354]/30 hover:border-[#384252]'
+                      ? 'bg-[#F5E9D3] dark:bg-[#3A251B] border-[#E5D4B8] dark:border-[#4D3427] opacity-80'
+                      : 'bg-[#FFF7EA] dark:bg-[#2B1A12] border-[#E5D4B8] dark:border-[#4D3427] hover:border-[#9B2226]'
                   }`}
                 >
                   <div className="flex items-center gap-2.5">
-                    <ListMusic size={18} className="text-[#9E6752]" />
+                    <ListMusic size={18} className="text-[#9B2226] dark:text-[#D9A441]" />
                     <div>
-                      <p className="text-xs font-semibold text-[#FED7A5]">{pl.name}</p>
-                      <p className="text-[10px] text-[#73766A]">
+                      <p className="text-xs font-bold text-[#2B1A12] dark:text-[#FFF7EA]">{pl.name}</p>
+                      <p className="text-[10px] text-[#6A5344] dark:text-[#D6C4B2]">
                         {pl.songIds.length} {t(language, 'playlists_song_count')}
                       </p>
                     </div>
                   </div>
-                  {alreadyIn && <Check size={16} className="text-[#FED7A5]" />}
+                  {alreadyIn && <Check size={16} className="text-[#2E6B4F] dark:text-[#D9A441]" />}
                 </button>
               );
             })

@@ -1,4 +1,4 @@
-import { LyricLine } from '../types';
+import { LyricLine, Song } from '../types';
 
 /**
  * Formats seconds into mm:ss or mm:ss.xx
@@ -52,7 +52,6 @@ export function parseLRC(lrcText: string): { lines: LyricLine[]; metadata: Recor
 
     const matches = Array.from(line.matchAll(timeRegex));
     if (matches.length > 0) {
-      // Content after all timestamp brackets
       const text = line.replace(timeRegex, '').trim();
       for (const m of matches) {
         const timeSec = parseTimestamp(m[0]);
@@ -65,7 +64,6 @@ export function parseLRC(lrcText: string): { lines: LyricLine[]; metadata: Recor
         }
       }
     } else {
-      // Unsynced line
       parsedLines.push({
         id: `line_unsynced_${parsedLines.length}`,
         time: -1,
@@ -74,7 +72,6 @@ export function parseLRC(lrcText: string): { lines: LyricLine[]; metadata: Recor
     }
   }
 
-  // Sort synchronized lines chronologically
   const synced = parsedLines.filter(l => l.time >= 0).sort((a, b) => a.time - b.time);
   const unsynced = parsedLines.filter(l => l.time < 0);
 
@@ -134,5 +131,61 @@ export function shiftLyricTimestamps(lines: LyricLine[], offsetSeconds: number):
     if (line.time < 0) return line;
     const newTime = Math.max(0, Math.round((line.time + offsetSeconds) * 100) / 100);
     return { ...line, time: newTime };
+  });
+}
+
+/**
+ * Attempts to match an imported LRC file to a song safely using metadata & filename.
+ * Returns null if matching is ambiguous or fails so the user can choose manually.
+ */
+export function matchSongForLrc(
+  songs: Song[],
+  filename: string,
+  metadata: Record<string, string>
+): Song | null {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  const titleMeta = metadata.ti ? norm(metadata.ti) : '';
+  const artistMeta = metadata.ar ? norm(metadata.ar) : '';
+  const fileBase = norm(filename.replace(/\.lrc$/i, ''));
+
+  if (!titleMeta && !fileBase) return null;
+
+  // 1. Exact title + artist metadata match
+  if (titleMeta && artistMeta) {
+    const exactBoth = songs.find(
+      s => norm(s.title) === titleMeta && norm(s.artist).includes(artistMeta)
+    );
+    if (exactBoth) return exactBoth;
+  }
+
+  // 2. Exact title metadata match (if unique)
+  if (titleMeta) {
+    const exactTitleMatches = songs.filter(s => norm(s.title) === titleMeta);
+    if (exactTitleMatches.length === 1) return exactTitleMatches[0];
+  }
+
+  // 3. Filename match against song title (strict enough to avoid false positives)
+  if (fileBase.length >= 3) {
+    const fileMatches = songs.filter(s => {
+      const sTitle = norm(s.title);
+      return sTitle.length >= 3 && (fileBase === sTitle || fileBase.includes(sTitle) || sTitle.includes(fileBase));
+    });
+    if (fileMatches.length === 1) return fileMatches[0];
+  }
+
+  return null;
+}
+
+/**
+ * Sorts playlist song IDs alphabetically by song title when sortMode is 'alpha'
+ */
+export function sortPlaylistSongIds(songIds: string[], allSongs: Song[], mode: 'alpha' | 'manual' = 'alpha'): string[] {
+  if (mode === 'manual') return songIds;
+  const map = new Map(allSongs.map(s => [s.id, s]));
+  return [...songIds].sort((a, b) => {
+    const sa = map.get(a);
+    const sb = map.get(b);
+    if (!sa || !sb) return 0;
+    return sa.title.localeCompare(sb.title);
   });
 }

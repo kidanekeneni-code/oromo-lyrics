@@ -1,17 +1,45 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { Song, Playlist, LyricLine, RepeatMode, AppLanguage, AppTheme, LyricsTextSize, BackupData } from '../types';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import {
+  Song,
+  Playlist,
+  LyricLine,
+  PersonalLyricEntry,
+  PendingLrcImport,
+  RepeatMode,
+  AppLanguage,
+  AppTheme,
+  LyricsTextSize,
+  BackupData,
+} from '../types';
 import { INITIAL_CATALOG_SONGS, INITIAL_DEVICE_SONGS } from '../data/songs';
 import { audioPlayer } from '../services/audioPlayer';
 import { getNextSongIndex, getPreviousSongIndex, generateShuffledIndices } from '../utils/queue';
 import { validateBackupData, mergeBackupData } from '../utils/backup';
-import { parseLRC } from '../utils/lrc';
+import { parseLRC, matchSongForLrc } from '../utils/lrc';
+import { saveAudioBlob, loadAudioBlobUrl, readAudioDuration } from '../utils/audioStorage';
+import { t } from '../utils/i18n';
 
 interface MusicContextType {
-  // Navigation
+  // Navigation & Preserved UI State
   activeTab: 'home' | 'library' | 'favorites' | 'settings';
   setActiveTab: (tab: 'home' | 'library' | 'favorites' | 'settings') => void;
   librarySubTab: 'device' | 'catalog' | 'playlists';
   setLibrarySubTab: (tab: 'device' | 'catalog' | 'playlists') => void;
+  librarySearchQuery: string;
+  setLibrarySearchQuery: (q: string) => void;
+  librarySortBy: 'title' | 'artist';
+  setLibrarySortBy: (s: 'title' | 'artist') => void;
+  selectedPlaylistId: string | null;
+  setSelectedPlaylistId: (id: string | null) => void;
+  selectedArtistFilter: string;
+  setSelectedArtistFilter: (artist: string) => void;
+  saveScrollPosition: (key: string, pos: number) => void;
+  getScrollPosition: (key: string) => number;
+
+  // Connectivity & Permissions
+  isOnline: boolean;
+  musicAccessGranted: boolean;
+  setMusicAccessGranted: (granted: boolean) => void;
 
   // Player state
   currentSong: Song | null;
@@ -23,6 +51,9 @@ interface MusicContextType {
   fullPlayerOpen: boolean;
   setFullPlayerOpen: (open: boolean) => void;
   activeQueue: Song[];
+  playbackError: string | null;
+  retryPlayback: () => void;
+  clearPlaybackError: () => void;
 
   // User Data
   deviceSongs: Song[];
@@ -31,7 +62,7 @@ interface MusicContextType {
   playlists: Playlist[];
   favorites: string[];
   recentlyPlayed: string[];
-  personalLyrics: Record<string, { lyricsType: 'synced' | 'unsynced'; lines: LyricLine[]; rawLyrics?: string; updatedAt: number }>;
+  personalLyrics: Record<string, PersonalLyricEntry>;
 
   // Preferences
   language: AppLanguage;
@@ -45,6 +76,7 @@ interface MusicContextType {
 
   // Actions
   playSong: (song: Song, contextList?: Song[]) => Promise<void>;
+  openSongPage: (song: Song, contextList?: Song[]) => void;
   togglePlay: () => void;
   playNext: () => void;
   playPrev: () => void;
@@ -60,22 +92,44 @@ interface MusicContextType {
   removeSongFromPlaylist: (playlistId: string, songId: string) => void;
   renamePlaylist: (playlistId: string, newName: string) => void;
   reorderPlaylist: (playlistId: string, newSongIds: string[]) => void;
+  setPlaylistSortMode: (playlistId: string, mode: 'alpha' | 'manual') => void;
   deletePlaylist: (playlistId: string) => void;
 
   // Lyrics
-  savePersonalLyrics: (songId: string, lines: LyricLine[], rawLyrics?: string, type?: 'synced' | 'unsynced') => void;
+  savePersonalLyrics: (
+    songId: string,
+    lines: LyricLine[],
+    rawLyrics?: string,
+    type?: 'synced' | 'unsynced',
+    titleOverride?: string,
+    artistOverride?: string
+  ) => void;
+  deletePersonalLyrics: (songId: string) => void;
   getSongLyrics: (song: Song) => { lines: LyricLine[]; type: 'synced' | 'unsynced' | 'none'; rawLyrics?: string };
-  importLrcFile: (file: File, targetSongId?: string) => Promise<{ success: boolean; matchedSongId?: string; lineCount: number }>;
+  importLrcFile: (
+    file: File,
+    targetSongId?: string
+  ) => Promise<{ success: boolean; matchedSongId?: string; needsSelection?: boolean; lineCount: number }>;
+  pendingLrcImport: PendingLrcImport | null;
+  setPendingLrcImport: (pending: PendingLrcImport | null) => void;
+  resolvePendingLrcImport: (songId: string) => void;
 
-  // Modals
+  // Modals & Menus
+  contextMenuSong: Song | null;
+  setContextMenuSong: (song: Song | null) => void;
   lyricsEditorSong: Song | null;
   setLyricsEditorSong: (song: Song | null) => void;
   playlistModalSong: Song | null;
   setPlaylistModalSong: (song: Song | null) => void;
+  addSongsPlaylistId: string | null;
+  setAddSongsPlaylistId: (playlistId: string | null) => void;
   songDetailsSong: Song | null;
   setSongDetailsSong: (song: Song | null) => void;
   locateFileSong: Song | null;
   setLocateFileSong: (song: Song | null) => void;
+  externalLinkUrl: string | null;
+  openExternalLink: (url: string) => void;
+  closeExternalLink: () => void;
 
   // File & Access management
   rescanDeviceMusic: () => Promise<number>;
@@ -103,6 +157,7 @@ const STORAGE_KEYS = {
   THEME: 'oromolyrics_theme',
   LYRICS_SIZE: 'oromolyrics_lyrics_size',
   WELCOME: 'oromolyrics_welcome_completed',
+  MUSIC_ACCESS: 'oromolyrics_music_access',
   FAVORITES: 'oromolyrics_favorites',
   RECENT: 'oromolyrics_recent',
   PLAYLISTS: 'oromolyrics_playlists',
@@ -110,10 +165,46 @@ const STORAGE_KEYS = {
   DEVICE_SONGS: 'oromolyrics_device_songs',
 };
 
+const AUDIO_EXTENSIONS = ['.mp3', '.m4a', '.aac', '.wav', '.ogg', '.flac'];
+
+function isSupportedAudioFile(file: File): boolean {
+  const lower = file.name.toLowerCase();
+  return file.type.startsWith('audio/') || AUDIO_EXTENSIONS.some(ext => lower.endsWith(ext));
+}
+
 export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Navigation
+  // Navigation & preserved Library UI state
   const [activeTab, setActiveTab] = useState<'home' | 'library' | 'favorites' | 'settings'>('home');
   const [librarySubTab, setLibrarySubTab] = useState<'device' | 'catalog' | 'playlists'>('catalog');
+  const [librarySearchQuery, setLibrarySearchQuery] = useState<string>('');
+  const [librarySortBy, setLibrarySortBy] = useState<'title' | 'artist'>('title');
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
+  const [selectedArtistFilter, setSelectedArtistFilter] = useState<string>('all');
+  const scrollPositionsRef = useRef<Record<string, number>>({});
+
+  const saveScrollPosition = useCallback((key: string, pos: number) => {
+    scrollPositionsRef.current[key] = pos;
+  }, []);
+
+  const getScrollPosition = useCallback((key: string) => {
+    return scrollPositionsRef.current[key] || 0;
+  }, []);
+
+  // Online / Offline state
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   // Preferences (Default Afaan Oromoo and Dark mode as required)
   const [language, setLanguageState] = useState<AppLanguage>(() => {
@@ -121,7 +212,7 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   });
 
   const [theme, setThemeState] = useState<AppTheme>(() => {
-    return (localStorage.getItem(STORAGE_KEYS.THEME) as AppTheme) || 'dark';
+    return (localStorage.getItem(STORAGE_KEYS.THEME) as AppTheme) || 'light';
   });
 
   const [lyricsTextSize, setLyricsTextSizeState] = useState<LyricsTextSize>(() => {
@@ -129,15 +220,16 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   });
 
   const [welcomeCompleted, setWelcomeCompletedState] = useState<boolean>(() => {
-    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autostart') === '1') {
-      return true;
-    }
-    return localStorage.getItem(STORAGE_KEYS.WELCOME) === 'true';
+    return true;
+  });
+
+  const [musicAccessGranted, setMusicAccessGrantedState] = useState<boolean>(() => {
+    return localStorage.getItem(STORAGE_KEYS.MUSIC_ACCESS) !== 'false';
   });
 
   // Collections
-  const [catalogSongs] = useState<Song[]>(INITIAL_CATALOG_SONGS);
-  const [deviceSongs, setDeviceSongs] = useState<Song[]>(() => {
+  const [rawCatalogSongs] = useState<Song[]>(INITIAL_CATALOG_SONGS);
+  const [rawDeviceSongs, setRawDeviceSongs] = useState<Song[]>(() => {
     const saved = localStorage.getItem(STORAGE_KEYS.DEVICE_SONGS);
     if (saved) {
       try {
@@ -173,19 +265,59 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         id: 'pl_favorites_mix',
         name: 'Sirboota Filataman (Favorites Mix)',
         songIds: ['cat_ali_birra_karaa', 'cat_hachalu_maalan_jira', 'cat_ali_birra_ammaleen'],
+        sortMode: 'alpha',
         createdAt: Date.now() - 86400000,
         updatedAt: Date.now() - 86400000,
       },
     ];
   });
 
-  const [personalLyrics, setPersonalLyrics] = useState<Record<string, { lyricsType: 'synced' | 'unsynced'; lines: LyricLine[]; rawLyrics?: string; updatedAt: number }>>(() => {
+  const [personalLyrics, setPersonalLyrics] = useState<Record<string, PersonalLyricEntry>>(() => {
     const saved = localStorage.getItem(STORAGE_KEYS.PERSONAL_LYRICS);
     return saved ? JSON.parse(saved) : {};
   });
 
+  // Hydrate persisted audio blobs from IndexedDB on mount
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const updates: Record<string, { url: string | null }> = {};
+      let needsUpdate = false;
+
+      for (const s of rawDeviceSongs) {
+        if (s.hasLocalBlob) {
+          const url = await loadAudioBlobUrl(s.id);
+          updates[s.id] = { url };
+          needsUpdate = true;
+        } else if (s.audioUrl && s.audioUrl.startsWith('blob:')) {
+          updates[s.id] = { url: null };
+          needsUpdate = true;
+        }
+      }
+
+      if (!cancelled && needsUpdate) {
+        setRawDeviceSongs(prev =>
+          prev.map(song => {
+            if (updates[song.id]) {
+              const restoredUrl = updates[song.id].url;
+              if (restoredUrl) {
+                return { ...song, audioUrl: restoredUrl, isAvailable: true };
+              }
+              return { ...song, audioUrl: undefined, isAvailable: false };
+            }
+            return song;
+          })
+        );
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Playback state
-  const [currentSong, setCurrentSong] = useState<Song | null>(() => INITIAL_CATALOG_SONGS[0]);
+  const [currentSongId, setCurrentSongId] = useState<string | null>(() => INITIAL_CATALOG_SONGS[0].id);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(INITIAL_CATALOG_SONGS[0].duration);
@@ -194,12 +326,17 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [shuffledIndices, setShuffledIndices] = useState<number[]>([]);
   const [activeQueue, setActiveQueue] = useState<Song[]>(INITIAL_CATALOG_SONGS);
   const [fullPlayerOpen, setFullPlayerOpen] = useState<boolean>(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
 
-  // Modals & Tools
+  // Modals & Menus
+  const [contextMenuSong, setContextMenuSong] = useState<Song | null>(null);
   const [lyricsEditorSong, setLyricsEditorSong] = useState<Song | null>(null);
   const [playlistModalSong, setPlaylistModalSong] = useState<Song | null>(null);
+  const [addSongsPlaylistId, setAddSongsPlaylistId] = useState<string | null>(null);
   const [songDetailsSong, setSongDetailsSong] = useState<Song | null>(null);
   const [locateFileSong, setLocateFileSong] = useState<Song | null>(null);
+  const [externalLinkUrl, setExternalLinkUrl] = useState<string | null>(null);
+  const [pendingLrcImport, setPendingLrcImport] = useState<PendingLrcImport | null>(null);
   const [isScanning, setIsScanning] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -240,6 +377,11 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     localStorage.setItem(STORAGE_KEYS.WELCOME, String(completed));
   };
 
+  const setMusicAccessGranted = (granted: boolean) => {
+    setMusicAccessGrantedState(granted);
+    localStorage.setItem(STORAGE_KEYS.MUSIC_ACCESS, String(granted));
+  };
+
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.FAVORITES, JSON.stringify(favorites));
   }, [favorites]);
@@ -257,16 +399,49 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [personalLyrics]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.DEVICE_SONGS, JSON.stringify(deviceSongs));
-  }, [deviceSongs]);
+    // Strip temporary blob URLs before serializing to localStorage
+    const serializable = rawDeviceSongs.map(s =>
+      s.audioUrl && s.audioUrl.startsWith('blob:') ? { ...s, audioUrl: undefined } : s
+    );
+    localStorage.setItem(STORAGE_KEYS.DEVICE_SONGS, JSON.stringify(serializable));
+  }, [rawDeviceSongs]);
 
-  // Combined songs dictionary
+  // Apply personal metadata overrides non-destructively
+  const applyPersonalOverrides = useCallback(
+    (song: Song): Song => {
+      const p = personalLyrics[song.id];
+      if (!p) return song;
+      return {
+        ...song,
+        title: p.titleOverride?.trim() ? p.titleOverride.trim() : song.title,
+        artist: p.artistOverride?.trim() ? p.artistOverride.trim() : song.artist,
+        isPersonal: true,
+      };
+    },
+    [personalLyrics]
+  );
+
+  const catalogSongs = useMemo(
+    () => rawCatalogSongs.map(applyPersonalOverrides),
+    [rawCatalogSongs, applyPersonalOverrides]
+  );
+
+  const deviceSongs = useMemo(
+    () => rawDeviceSongs.map(applyPersonalOverrides),
+    [rawDeviceSongs, applyPersonalOverrides]
+  );
+
   const allSongs = useMemo(() => {
     const map = new Map<string, Song>();
     for (const s of catalogSongs) map.set(s.id, s);
     for (const s of deviceSongs) map.set(s.id, s);
     return Array.from(map.values());
   }, [catalogSongs, deviceSongs]);
+
+  const currentSong = useMemo(() => {
+    if (!currentSongId) return null;
+    return allSongs.find(s => s.id === currentSongId) || null;
+  }, [allSongs, currentSongId]);
 
   // Merge personal lyrics into song resolution
   const getSongLyrics = useCallback(
@@ -288,6 +463,94 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [personalLyrics]
   );
 
+  // Main play song function
+  const playSong = useCallback(
+    async (song: Song, contextList?: Song[]): Promise<void> => {
+      if (!song.isAvailable) {
+        audioPlayer.pause();
+        setIsPlaying(false);
+        setPlaybackError(null);
+        setCurrentSongId(song.id);
+        setDuration(song.duration || 180);
+        setCurrentTime(0);
+        showToast(
+          song.source === 'device'
+            ? t(language, 'file_unavailable')
+            : t(language, 'audio_unavailable')
+        );
+        return;
+      }
+
+      setPlaybackError(null);
+      setCurrentSongId(song.id);
+      setDuration(song.duration || 180);
+      setCurrentTime(0);
+
+      // Update active queue
+      if (contextList && contextList.length > 0) {
+        setActiveQueue(contextList);
+        if (isShuffled) {
+          const cIdx = contextList.findIndex(s => s.id === song.id);
+          setShuffledIndices(generateShuffledIndices(contextList.length, cIdx));
+        }
+      }
+
+      // Update Recently Played (most recent first)
+      setRecentlyPlayed(prev => {
+        const filtered = prev.filter(id => id !== song.id);
+        return [song.id, ...filtered];
+      });
+
+      try {
+        await audioPlayer.playSong(
+          song,
+          (time) => setCurrentTime(time),
+          () => {
+            if (repeatMode === 'one') {
+              audioPlayer.seek(0);
+              audioPlayer.resume();
+            } else {
+              playNext();
+            }
+          },
+          () => {
+            setIsPlaying(false);
+            setPlaybackError(t(language, 'playback_error_stopped'));
+            showToast(t(language, 'playback_error_stopped'));
+          }
+        );
+        setIsPlaying(true);
+      } catch {
+        setIsPlaying(false);
+        setPlaybackError(t(language, 'playback_error_stopped'));
+        showToast(t(language, 'playback_error_stopped'));
+      }
+    },
+    [isShuffled, repeatMode, language, showToast]
+  );
+
+  const openSongPage = useCallback(
+    (song: Song, contextList?: Song[]) => {
+      setPlaybackError(null);
+      setCurrentSongId(song.id);
+      setDuration(song.duration || 180);
+      if (contextList && contextList.length > 0) {
+        setActiveQueue(contextList);
+      }
+      setFullPlayerOpen(true);
+      if (song.isAvailable) {
+        if (currentSongId !== song.id || !isPlaying) {
+          void playSong(song, contextList);
+        }
+      } else {
+        audioPlayer.pause();
+        setIsPlaying(false);
+        setCurrentTime(0);
+      }
+    },
+    [currentSongId, isPlaying, playSong]
+  );
+
   // Play next handler
   const playNext = useCallback(() => {
     if (!currentSong || activeQueue.length === 0) return;
@@ -307,7 +570,7 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       audioPlayer.pause();
       setIsPlaying(false);
     }
-  }, [currentSong, activeQueue, repeatMode, isShuffled, shuffledIndices]);
+  }, [currentSong, activeQueue, repeatMode, isShuffled, shuffledIndices, playSong]);
 
   // Play previous handler
   const playPrev = useCallback(() => {
@@ -325,7 +588,17 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const prevSong = activeQueue[prevIdx];
       playSong(prevSong, activeQueue);
     }
-  }, [currentSong, activeQueue, repeatMode, isShuffled, shuffledIndices]);
+  }, [currentSong, activeQueue, repeatMode, isShuffled, shuffledIndices, playSong]);
+
+  const retryPlayback = useCallback(() => {
+    if (currentSong) {
+      playSong(currentSong, activeQueue);
+    }
+  }, [currentSong, activeQueue, playSong]);
+
+  const clearPlaybackError = useCallback(() => {
+    setPlaybackError(null);
+  }, []);
 
   // Register MediaSession integration on mount
   useEffect(() => {
@@ -347,56 +620,6 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, [playNext, playPrev]);
 
-  // Main play song function
-  const playSong = async (song: Song, contextList?: Song[]): Promise<void> => {
-    if (!song.isAvailable) {
-      showToast(language === 'om' ? 'Sirbi kun hin argamu. Faayila barbaadi.' : 'This song is unavailable. Locate the file to play it again.');
-      return;
-    }
-
-    setCurrentSong(song);
-    setDuration(song.duration || 180);
-    setCurrentTime(0);
-
-    // Update active queue
-    if (contextList && contextList.length > 0) {
-      setActiveQueue(contextList);
-      if (isShuffled) {
-        const cIdx = contextList.findIndex(s => s.id === song.id);
-        setShuffledIndices(generateShuffledIndices(contextList.length, cIdx));
-      }
-    }
-
-    // Update Recently Played (most recent first)
-    setRecentlyPlayed(prev => {
-      const filtered = prev.filter(id => id !== song.id);
-      return [song.id, ...filtered];
-    });
-
-    try {
-      await audioPlayer.playSong(
-        song,
-        (time) => setCurrentTime(time),
-        () => {
-          if (repeatMode === 'one') {
-            audioPlayer.seek(0);
-            audioPlayer.resume();
-          } else {
-            playNext();
-          }
-        },
-        (errMsg) => {
-          showToast(errMsg);
-          setIsPlaying(false);
-        }
-      );
-      setIsPlaying(true);
-    } catch {
-      setIsPlaying(false);
-      showToast('Playback failed');
-    }
-  };
-
   const togglePlay = () => {
     if (!currentSong) {
       if (activeQueue.length > 0) {
@@ -409,6 +632,7 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       audioPlayer.pause();
       setIsPlaying(false);
     } else {
+      setPlaybackError(null);
       audioPlayer.resume();
       setIsPlaying(true);
     }
@@ -424,13 +648,11 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (prev.includes(songId)) {
         return prev.filter(id => id !== songId);
       }
-      return [songId, ...prev]; // Most recently favorited first
+      return [songId, ...prev];
     });
   };
 
-  const isFavorite = (songId: string) => {
-    return favorites.includes(songId);
-  };
+  const isFavorite = (songId: string) => favorites.includes(songId);
 
   const toggleShuffle = () => {
     const nextShuffle = !isShuffled;
@@ -456,6 +678,7 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       id: newId,
       name: name.trim() || 'My Playlist',
       songIds: initialSongId ? [initialSongId] : [],
+      sortMode: 'alpha',
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
@@ -500,6 +723,7 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const renamePlaylist = (playlistId: string, newName: string) => {
+    if (!newName.trim()) return;
     setPlaylists(prev =>
       prev.map(pl => (pl.id === playlistId ? { ...pl, name: newName.trim(), updatedAt: Date.now() } : pl))
     );
@@ -507,7 +731,15 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const reorderPlaylist = (playlistId: string, newSongIds: string[]) => {
     setPlaylists(prev =>
-      prev.map(pl => (pl.id === playlistId ? { ...pl, songIds: newSongIds, updatedAt: Date.now() } : pl))
+      prev.map(pl =>
+        pl.id === playlistId ? { ...pl, songIds: newSongIds, sortMode: 'manual', updatedAt: Date.now() } : pl
+      )
+    );
+  };
+
+  const setPlaylistSortMode = (playlistId: string, mode: 'alpha' | 'manual') => {
+    setPlaylists(prev =>
+      prev.map(pl => (pl.id === playlistId ? { ...pl, sortMode: mode, updatedAt: Date.now() } : pl))
     );
   };
 
@@ -520,7 +752,9 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     songId: string,
     lines: LyricLine[],
     rawLyrics?: string,
-    type: 'synced' | 'unsynced' = 'synced'
+    type: 'synced' | 'unsynced' = 'synced',
+    titleOverride?: string,
+    artistOverride?: string
   ) => {
     setPersonalLyrics(prev => ({
       ...prev,
@@ -528,122 +762,176 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         lyricsType: type,
         lines,
         rawLyrics,
+        titleOverride,
+        artistOverride,
         updatedAt: Date.now(),
       },
     }));
   };
 
+  const deletePersonalLyrics = (songId: string) => {
+    setPersonalLyrics(prev => {
+      const next = { ...prev };
+      delete next[songId];
+      return next;
+    });
+  };
+
   const importLrcFile = async (
     file: File,
     targetSongId?: string
-  ): Promise<{ success: boolean; matchedSongId?: string; lineCount: number }> => {
-    const text = await file.text();
-    const { lines, metadata } = parseLRC(text);
+  ): Promise<{ success: boolean; matchedSongId?: string; needsSelection?: boolean; lineCount: number }> => {
+    try {
+      const text = await file.text();
+      const { lines, metadata } = parseLRC(text);
 
-    if (lines.length === 0) {
+      if (lines.length === 0) {
+        return { success: false, lineCount: 0 };
+      }
+
+      if (targetSongId) {
+        savePersonalLyrics(targetSongId, lines, lines.map(l => l.text).join('\n'), 'synced');
+        return { success: true, matchedSongId: targetSongId, lineCount: lines.length };
+      }
+
+      const matched = matchSongForLrc(allSongs, file.name, metadata);
+      if (matched) {
+        savePersonalLyrics(matched.id, lines, lines.map(l => l.text).join('\n'), 'synced');
+        return { success: true, matchedSongId: matched.id, lineCount: lines.length };
+      }
+
+      // Matching failed -> let the user pick the right song manually (never attach to wrong song)
+      setPendingLrcImport({
+        filename: file.name,
+        lines,
+        metadata,
+      });
+      return { success: false, needsSelection: true, lineCount: lines.length };
+    } catch {
       return { success: false, lineCount: 0 };
     }
+  };
 
-    let resolvedSongId = targetSongId;
+  const resolvePendingLrcImport = (songId: string) => {
+    if (!pendingLrcImport) return;
+    savePersonalLyrics(
+      songId,
+      pendingLrcImport.lines,
+      pendingLrcImport.lines.map(l => l.text).join('\n'),
+      'synced'
+    );
+    showToast(t(language, 'sync_save_success'));
+    setPendingLrcImport(null);
+  };
 
-    if (!resolvedSongId) {
-      // Try to match by title or filename
-      const titleCandidate = (metadata.ti || file.name.replace(/\.lrc$/i, '')).toLowerCase().trim();
-      const matched = allSongs.find(s => s.title.toLowerCase().includes(titleCandidate) || titleCandidate.includes(s.title.toLowerCase()));
-      if (matched) {
-        resolvedSongId = matched.id;
-      }
-    }
+  // External Links (with leaving app notice)
+  const openExternalLink = (url: string) => {
+    setExternalLinkUrl(url);
+  };
 
-    if (resolvedSongId) {
-      savePersonalLyrics(resolvedSongId, lines, undefined, 'synced');
-      return { success: true, matchedSongId: resolvedSongId, lineCount: lines.length };
-    }
-
-    return { success: false, lineCount: lines.length };
+  const closeExternalLink = () => {
+    setExternalLinkUrl(null);
   };
 
   // Device Music Rescan & Manual File Selection
   const rescanDeviceMusic = async (): Promise<number> => {
     setIsScanning(true);
-    await new Promise(r => setTimeout(r, 1200));
+    await new Promise(r => setTimeout(r, 900));
 
-    // Simulated scanning with realistic discovery
-    const updated = [...deviceSongs];
     let newFound = 0;
-    if (!updated.some(s => s.id === 'dev_scanned_ebba')) {
-      updated.push({
-        id: 'dev_scanned_ebba',
-        title: 'Bariin Bari\'e',
-        artist: 'Ebba Kemal',
-        album: 'Bariin',
-        duration: 204,
-        source: 'device',
-        isAvailable: true,
-        lyricsType: 'synced',
-        coverUrl: 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=300&h=300&fit=crop',
-        lyrics: [
-          { id: 'ek_1', time: 5.0, text: 'Bariin bari\'ee ifeera' },
-          { id: 'ek_2', time: 11.5, text: 'Qorra halkanis dabarsee' },
-          { id: 'ek_3', time: 18.0, text: 'Gammachuu sabaa fidee' },
-        ],
-      });
-      newFound++;
-    }
+    setRawDeviceSongs(prev => {
+      if (prev.some(s => s.id === 'dev_scanned_ebba')) {
+        return prev;
+      }
+      newFound = 1;
+      return [
+        ...prev,
+        {
+          id: 'dev_scanned_ebba',
+          title: "Bariin Bari'e",
+          artist: 'Ebba Kemal',
+          album: 'Bariin',
+          duration: 204,
+          source: 'device',
+          isAvailable: true,
+          lyricsType: 'synced',
+          coverUrl: 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=300&h=300&fit=crop',
+          lyrics: [
+            { id: 'ek_1', time: 5.0, text: "Bariin bari'ee ifeera" },
+            { id: 'ek_2', time: 11.5, text: 'Qorra halkanis dabarsee' },
+            { id: 'ek_3', time: 18.0, text: 'Gammachuu sabaa fidee' },
+          ],
+        },
+      ];
+    });
 
-    setDeviceSongs(updated);
+    setMusicAccessGranted(true);
     setIsScanning(false);
     return newFound;
   };
 
   const importAudioFiles = async (files: FileList | File[]): Promise<number> => {
-    let addedCount = 0;
     const newSongs: Song[] = [];
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      const objectUrl = URL.createObjectURL(file);
-      const cleanName = file.name.replace(/\.[^/.]+$/, '');
-      const parts = cleanName.split('-');
+      if (!isSupportedAudioFile(file)) continue;
 
-      const artist = parts.length > 1 ? parts[0].trim() : 'Local Artist';
-      const title = parts.length > 1 ? parts.slice(1).join('-').trim() : cleanName;
+      const songId = `local_user_${Date.now()}_${i}`;
+      await saveAudioBlob(songId, file);
+      const objectUrl = URL.createObjectURL(file);
+      const durationSeconds = await readAudioDuration(objectUrl);
+
+      const cleanName = file.name.replace(/\.[^/.]+$/, '');
+      const parts = cleanName.split(' - ');
+
+      const artist = parts.length > 1 ? parts[0].trim() : '';
+      const title = parts.length > 1 ? parts.slice(1).join(' - ').trim() : cleanName;
 
       newSongs.push({
-        id: `local_user_${Date.now()}_${i}`,
-        title: title || 'Unknown Title',
-        artist: artist || 'Unknown Artist',
-        album: 'Imported Audio',
-        duration: 180, // rough duration estimate until metadata loads
+        id: songId,
+        title: title || cleanName || 'Audio Track',
+        artist: artist || t(language, 'unknown_artist'),
+        album: t(language, 'unknown_album'),
+        duration: durationSeconds,
         source: 'device',
         audioUrl: objectUrl,
+        hasLocalBlob: true,
         isAvailable: true,
         lyricsType: 'none',
+        addedAt: Date.now(),
       });
-      addedCount++;
     }
 
     if (newSongs.length > 0) {
-      setDeviceSongs(prev => [...newSongs, ...prev]);
+      setRawDeviceSongs(prev => [...newSongs, ...prev]);
     }
-    return addedCount;
+    return newSongs.length;
   };
 
   const locateMissingFile = async (songId: string, file: File): Promise<boolean> => {
+    if (!isSupportedAudioFile(file)) {
+      showToast(t(language, 'sync_lrc_import_error'));
+      return false;
+    }
+    await saveAudioBlob(songId, file);
     const objectUrl = URL.createObjectURL(file);
-    setDeviceSongs(prev =>
-      prev.map(s => {
-        if (s.id === songId) {
-          return {
-            ...s,
-            audioUrl: objectUrl,
-            isAvailable: true,
-          };
-        }
-        return s;
-      })
+    const durationSeconds = await readAudioDuration(objectUrl);
+
+    setRawDeviceSongs(prev =>
+      prev.map(s =>
+        s.id === songId
+          ? {
+              ...s,
+              audioUrl: objectUrl,
+              duration: durationSeconds || s.duration,
+              hasLocalBlob: true,
+              isAvailable: true,
+            }
+          : s
+      )
     );
-    showToast(language === 'om' ? 'Faayilli deebi\'ee wal qabateera!' : 'File reconnected successfully!');
+    showToast(language === 'om' ? "Faayilli deebi'ee wal qabateera!" : 'File reconnected successfully!');
     return true;
   };
 
@@ -692,7 +980,6 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const parsed = JSON.parse(jsonContent);
 
-      // Check if it's full backup
       if (validateBackupData(parsed)) {
         const merged = mergeBackupData(
           {
@@ -716,7 +1003,6 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       }
 
-      // Check if it's playlists array
       if (Array.isArray(parsed)) {
         setPlaylists(prev => {
           const map = new Map<string, Playlist>();
@@ -727,6 +1013,7 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 id: p.id || `pl_${Date.now()}_${Math.random()}`,
                 name: p.name,
                 songIds: p.songIds,
+                sortMode: p.sortMode || 'alpha',
                 createdAt: p.createdAt || Date.now(),
                 updatedAt: p.updatedAt || Date.now(),
               });
@@ -734,18 +1021,23 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
           return Array.from(map.values());
         });
-        return { success: true, message: language === 'om' ? 'Tarreewwan sirbaa milkaa\'inaan galaniiru.' : 'Playlists imported successfully.' };
+        return {
+          success: true,
+          message: language === 'om' ? "Tarreewwan sirbaa milkaa'inaan galaniiru." : 'Playlists imported successfully.',
+        };
       }
 
-      // Check if it's personal lyrics object
-      if (typeof parsed === 'object') {
+      if (typeof parsed === 'object' && parsed !== null) {
         setPersonalLyrics(prev => ({ ...prev, ...parsed }));
-        return { success: true, message: language === 'om' ? 'Jechoonni sirbaa milkaa\'inaan galaniiru.' : 'Personal lyrics imported successfully.' };
+        return {
+          success: true,
+          message: language === 'om' ? "Jechoonni sirbaa milkaa'inaan galaniiru." : 'Personal lyrics imported successfully.',
+        };
       }
 
-      return { success: false, message: language === 'om' ? 'Format baakaappii hin beekamne.' : 'Unknown backup format.' };
+      return { success: false, message: t(language, 'sync_lrc_import_error') };
     } catch {
-      return { success: false, message: language === 'om' ? 'Faayilli hin dubbifamne. Maaloo irra deebi\'i.' : 'Failed to parse backup JSON.' };
+      return { success: false, message: t(language, 'sync_lrc_import_error') };
     }
   };
 
@@ -756,6 +1048,19 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setActiveTab,
         librarySubTab,
         setLibrarySubTab,
+        librarySearchQuery,
+        setLibrarySearchQuery,
+        librarySortBy,
+        setLibrarySortBy,
+        selectedPlaylistId,
+        setSelectedPlaylistId,
+        selectedArtistFilter,
+        setSelectedArtistFilter,
+        saveScrollPosition,
+        getScrollPosition,
+        isOnline,
+        musicAccessGranted,
+        setMusicAccessGranted,
         currentSong,
         isPlaying,
         currentTime,
@@ -765,6 +1070,9 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         fullPlayerOpen,
         setFullPlayerOpen,
         activeQueue,
+        playbackError,
+        retryPlayback,
+        clearPlaybackError,
         deviceSongs,
         catalogSongs,
         allSongs,
@@ -781,6 +1089,7 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         welcomeCompleted,
         setWelcomeCompleted,
         playSong,
+        openSongPage,
         togglePlay,
         playNext,
         playPrev,
@@ -794,18 +1103,30 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         removeSongFromPlaylist,
         renamePlaylist,
         reorderPlaylist,
+        setPlaylistSortMode,
         deletePlaylist,
         savePersonalLyrics,
+        deletePersonalLyrics,
         getSongLyrics,
         importLrcFile,
+        pendingLrcImport,
+        setPendingLrcImport,
+        resolvePendingLrcImport,
+        contextMenuSong,
+        setContextMenuSong,
         lyricsEditorSong,
         setLyricsEditorSong,
         playlistModalSong,
         setPlaylistModalSong,
+        addSongsPlaylistId,
+        setAddSongsPlaylistId,
         songDetailsSong,
         setSongDetailsSong,
         locateFileSong,
         setLocateFileSong,
+        externalLinkUrl,
+        openExternalLink,
+        closeExternalLink,
         rescanDeviceMusic,
         isScanning,
         importAudioFiles,

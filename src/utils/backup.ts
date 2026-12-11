@@ -1,4 +1,4 @@
-import { BackupData, Playlist, LyricLine } from '../types';
+import { BackupData, Playlist, PersonalLyricEntry } from '../types';
 
 /**
  * Validates whether an imported object matches BackupData structure
@@ -13,7 +13,6 @@ export function validateBackupData(data: unknown): data is BackupData {
   if (!Array.isArray(obj.playlists)) return false;
   if (!Array.isArray(obj.favoriteIds)) return false;
 
-  // Validate playlists
   for (const p of obj.playlists) {
     if (!p || typeof p !== 'object') return false;
     const pl = p as Partial<Playlist>;
@@ -30,24 +29,23 @@ export function validateBackupData(data: unknown): data is BackupData {
  */
 export function mergeBackupData(
   existing: {
-    personalLyrics: Record<string, { lyricsType: 'synced' | 'unsynced'; lines: LyricLine[]; rawLyrics?: string; updatedAt: number }>;
+    personalLyrics: Record<string, PersonalLyricEntry>;
     playlists: Playlist[];
     favoriteIds: string[];
     historyIds: string[];
   },
   imported: BackupData
 ): {
-  personalLyrics: Record<string, { lyricsType: 'synced' | 'unsynced'; lines: LyricLine[]; rawLyrics?: string; updatedAt: number }>;
+  personalLyrics: Record<string, PersonalLyricEntry>;
   playlists: Playlist[];
   favoriteIds: string[];
   historyIds: string[];
-  stats: { lyricsAdded: number; playlistsAdded: number; favoritesAdded: number };
+  stats: { lyricsAdded: number; playlistsAdded: number; favoritesAdded: number; unmatchedIds: string[] };
 } {
   let lyricsAdded = 0;
   let playlistsAdded = 0;
   let favoritesAdded = 0;
 
-  // Merge personal lyrics
   const mergedLyrics = { ...existing.personalLyrics };
   for (const [songId, importedLyric] of Object.entries(imported.personalLyrics)) {
     if (!mergedLyrics[songId] || importedLyric.updatedAt > (mergedLyrics[songId].updatedAt || 0)) {
@@ -56,12 +54,12 @@ export function mergeBackupData(
     }
   }
 
-  // Merge playlists safely (avoid duplicate IDs, deduplicate songs in each playlist)
   const mergedPlaylists = [...existing.playlists];
   for (const impPl of imported.playlists) {
-    const existingIndex = mergedPlaylists.findIndex(p => p.id === impPl.id || p.name.trim().toLowerCase() === impPl.name.trim().toLowerCase());
+    const existingIndex = mergedPlaylists.findIndex(
+      p => p.id === impPl.id || p.name.trim().toLowerCase() === impPl.name.trim().toLowerCase()
+    );
     if (existingIndex >= 0) {
-      // Merge unique songs into existing playlist
       const existingPl = mergedPlaylists[existingIndex];
       const combinedSongIds = Array.from(new Set([...existingPl.songIds, ...impPl.songIds]));
       mergedPlaylists[existingIndex] = {
@@ -74,6 +72,7 @@ export function mergeBackupData(
         id: impPl.id || `playlist_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         name: impPl.name,
         songIds: Array.from(new Set(impPl.songIds)),
+        sortMode: impPl.sortMode || 'alpha',
         createdAt: impPl.createdAt || Date.now(),
         updatedAt: impPl.updatedAt || Date.now(),
       });
@@ -81,7 +80,6 @@ export function mergeBackupData(
     }
   }
 
-  // Merge favorites safely (set union)
   const favSet = new Set(existing.favoriteIds);
   const initialFavSize = favSet.size;
   for (const id of imported.favoriteIds) {
@@ -90,7 +88,6 @@ export function mergeBackupData(
   favoritesAdded = favSet.size - initialFavSize;
   const mergedFavorites = Array.from(favSet);
 
-  // Merge history
   const histSet = new Set([...existing.historyIds, ...(imported.historyIds || [])]);
   const mergedHistory = Array.from(histSet);
 
@@ -99,6 +96,6 @@ export function mergeBackupData(
     playlists: mergedPlaylists,
     favoriteIds: mergedFavorites,
     historyIds: mergedHistory,
-    stats: { lyricsAdded, playlistsAdded, favoritesAdded },
+    stats: { lyricsAdded, playlistsAdded, favoritesAdded, unmatchedIds: [] },
   };
 }
